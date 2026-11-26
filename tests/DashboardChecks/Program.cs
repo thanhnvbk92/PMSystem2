@@ -130,7 +130,13 @@ foreach (var (label, from, to) in new[] { ("today", todayStart, todayEnd), ("mon
     Check(Near(worst.Total, raw[0]) && Near(worst.Ng, raw[2]), $"{label} worst scope {worst.Ng}/{worst.Total} = SQL NG/total");
     foreach (var (name, list) in new[] { ("stations", worst.Stations), ("jigs", worst.Jigs), ("codes", worst.ErrorCodes), ("models", worst.Models) })
     {
-        Check(list.Zip(list.Skip(1)).All(p => p.First.Excess >= p.Second.Excess), $"{label} worst {name} ranked by excess NG");
+        // Above the average first (by excess NG), then the fill-up rows (by NG rate).
+        var above = list.TakeWhile(x => x.Excess > 0).ToList();
+        var rest = list.Skip(above.Count).ToList();
+        Check(above.Zip(above.Skip(1)).All(p => p.First.Excess >= p.Second.Excess)
+            && rest.All(x => x.Excess <= 0 && x.Ng > 0)
+            && rest.Zip(rest.Skip(1)).All(p => p.First.NgRate >= p.Second.NgRate),
+            $"{label} worst {name}: {above.Count} above average by excess NG, then {rest.Count} by NG rate");
         foreach (var x in list)
             Console.WriteLine($"    {name,-8} {x.Name,-28} {x.Context,-34} NG {x.Ng,7:N0}/{x.Total,9:N0} {x.NgRate,6:F2}%  excess {x.Excess,8:F0}  recent {x.RecentNgRate,6:F2}% vs {x.BaselineNgRate,6:F2}%{(x.Spike ? "  SPIKE" : "")}");
     }

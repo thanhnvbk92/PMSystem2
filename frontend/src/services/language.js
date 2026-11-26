@@ -112,7 +112,7 @@ const exact = {
   'Top 5 Channel tệ nhất': 'Top 5 worst channels',
   'Lỗi chính (NG · % NG của channel)': 'Main errors (NG · % of the channel NG)',
   'NG / Tổng': 'NG / Total', 'Tỉ lệ NG': 'NG rate', '/ 7 ngày trước': '/ previous 7 days',
-  'Không có channel nào xấu hơn trung bình': 'No channel worse than average',
+  'Không có channel nào có NG': 'No channel with NG',
 };
 
 const phrases = [
@@ -136,7 +136,7 @@ const phrases = [
   [/gần nhất/gi, 'latest'], [/theo thời gian/gi, 'over time'],
   [/Theo Line/gi, 'by Line'], [/Theo Model/gi, 'by Model'], [/Theo Station/gi, 'by Station'],
   [/Dữ liệu/gi, 'Data'], [/Phân tích/gi, 'Analyze'], [/Cải tiến/gi, 'Improvement'],
-  [/NG trung bình kỳ/g, 'Period average NG'], [/Xếp theo số NG vượt mức trung bình/g, 'ranked by NG above the average'],
+  [/NG trung bình kỳ/g, 'Period average NG'], [/Xếp theo số NG vượt mức trung bình, rồi theo tỉ lệ NG/g, 'ranked by NG above the average, then by NG rate'],
   [/↑ TĂNG/g, '↑ UP'], [/chạy thẳng/g, 'straight through'], [/lượt test/g, 'tests'],
 ];
 

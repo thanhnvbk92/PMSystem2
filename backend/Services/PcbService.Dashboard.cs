@@ -343,8 +343,12 @@ namespace PMSystem2.Api.Services
                     .OrderByDescending(x => x.Excess).ThenByDescending(x => x.Ng)
                     .ToList();
                 }
+                // Above the average NG first (by NG over the average), then, to fill the list, the
+                // other items with NG by NG rate: a line with few bad jigs still shows its top N.
                 List<DashboardWorstItemDto> Worst(List<DashboardWorstItemDto> items) =>
-                    items.Where(x => x.Excess > 0).Take(top).ToList();
+                    items.Where(x => x.Excess > 0)
+                        .Concat(items.Where(x => x.Excess <= 0).OrderByDescending(x => x.NgRate).ThenByDescending(x => x.Ng))
+                        .Take(top).ToList();
 
                 var stationItems = Rank("station", r => r.StationId,
                     id => (StationName(id), LineOfStation(id)), true);

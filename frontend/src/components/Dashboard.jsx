@@ -563,13 +563,13 @@ function WorstPanel({ worst, loading }) {
           <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 font-display">Top 5 Channel tệ nhất</h4>
         </div>
         <span className="text-[10px] text-slate-500">
-          {worst ? `NG trung bình kỳ: ${formatPct(worst.ngRate)} · Xếp theo số NG vượt mức trung bình` : ''}
+          {worst ? `NG trung bình kỳ: ${formatPct(worst.ngRate)} · Xếp theo số NG vượt mức trung bình, rồi theo tỉ lệ NG` : ''}
         </span>
       </div>
 
       {items.length === 0 ? (
         <div className="py-4 text-center text-[11px] text-slate-500">
-          {loading && !worst ? 'Đang tải...' : 'Không có channel nào xấu hơn trung bình'}
+          {loading && !worst ? 'Đang tải...' : 'Không có channel nào có NG'}
         </div>
       ) : (
         <div className="overflow-x-auto">
