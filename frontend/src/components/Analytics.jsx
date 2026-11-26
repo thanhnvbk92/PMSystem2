@@ -11,6 +11,22 @@ import {
 } from 'recharts';
 import { ProductionApi } from '../services/api';
 
+// The production API works on the factory clock with a UTC marker ("2026-11-26T09:00:00Z" means
+// 09:00 at the factory), like the dashboard. This page works with local Date objects, so it converts
+// when sending a period and when reading a time bucket (it used to send real UTC instants, which the
+// server read 7 hours early, and to show the buckets 7 hours late).
+const toFactoryClockIso = (date) => {
+  const d = new Date(date);
+  return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(),
+    d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds())).toISOString();
+};
+const fromFactoryClock = (value) => {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return d;
+  return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(),
+    d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilliseconds());
+};
+
 // High-contrast categorical palette for the 14 production lines. Keep colors
 // stable by sorting Lines before assigning them; defect ranking must not change
 // a Line's color between filters or time buckets.
@@ -93,8 +109,8 @@ function Analytics({ lines, stations, channels = [], startDate, endDate, onFilte
     onFilterChange?.(
       nextLine ? Number(nextLine) : null,
       nextStation ? Number(nextStation) : null,
-      initialFilters.start ? new Date(initialFilters.start).toISOString() : null,
-      initialFilters.end ? new Date(initialFilters.end).toISOString() : null,
+      initialFilters.start ? toFactoryClockIso(initialFilters.start) : null,
+      initialFilters.end ? toFactoryClockIso(initialFilters.end) : null,
     );
   }, [initialFilters, onFilterChange]);
   const analyticsRange = useMemo(() => {
@@ -141,8 +157,8 @@ function Analytics({ lines, stations, channels = [], startDate, endDate, onFilte
 
       const data = await ProductionApi.getBiMatrix(
         lineId, stationId, channelId, modelId, errCode, job,
-        (selectedTimeWindow?.start || analyticsRange.start).toISOString(),
-        (selectedTimeWindow?.end || analyticsRange.end).toISOString(),
+        toFactoryClockIso(selectedTimeWindow?.start || analyticsRange.start),
+        toFactoryClockIso(selectedTimeWindow?.end || analyticsRange.end),
         selectedHours
       );
       if (requestId === biRequestRef.current) setBiData(data);
@@ -262,28 +278,36 @@ function Analytics({ lines, stations, channels = [], startDate, endDate, onFilte
     const rangeEnd = analyticsRange.end;
     const rangeStart = analyticsRange.start;
     const scopedTrend = biData.timeTrend.filter(stat => {
-      const bucket = new Date(stat.bucket);
+      const bucket = fromFactoryClock(stat.bucket);
       return !Number.isNaN(bucket.getTime()) && bucket >= rangeStart && bucket <= rangeEnd;
     });
     if (selectedHours <= 48) {
-      return scopedTrend.map(stat => {
-        const date = new Date(stat.bucket);
-        const contributionFields = Object.fromEntries((stat.lineContributions || []).map(line => [`line_${line.lineId}`, line.contributionRate || 0]));
-        return {
-          time: selectedHours <= 24
-            ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-            : date.toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit' }),
-          Total: stat.totalCount || 0, OK: stat.okCount, NG: stat.ngCount,
-          DefectRate: stat.totalCount > 0 ? parseFloat((stat.ngCount / stat.totalCount * 100).toFixed(3)) : 0,
-          ...contributionFields, lineContributions: stat.lineContributions || [],
+      const label = (date) => (selectedHours <= 24
+        ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        : date.toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit' }));
+      const byHour = new Map(scopedTrend.map(stat => [fromFactoryClock(stat.bucket).getTime(), stat]));
+      // Every hour of the period, so hours without any test show as an empty column instead of
+      // the next column sitting right after the previous one (01:00 next to 09:00).
+      const points = [];
+      const first = new Date(rangeStart); first.setMinutes(0, 0, 0);
+      for (let t = first.getTime(); t <= rangeEnd.getTime(); t += 60 * 60 * 1000) {
+        const date = new Date(t);
+        const stat = byHour.get(t);
+        const contributionFields = Object.fromEntries((stat?.lineContributions || []).map(line => [`line_${line.lineId}`, line.contributionRate || 0]));
+        points.push({
+          time: label(date),
+          Total: stat?.totalCount || 0, OK: stat?.okCount || 0, NG: stat?.ngCount || 0,
+          DefectRate: stat?.totalCount > 0 ? parseFloat((stat.ngCount / stat.totalCount * 100).toFixed(3)) : 0,
+          ...contributionFields, lineContributions: stat?.lineContributions || [],
           bucketStart: date,
-          bucketEnd: new Date(date.getTime() + 60 * 60 * 1000)
-        };
-      });
+          bucketEnd: new Date(t + 60 * 60 * 1000)
+        });
+      }
+      return points;
     }
     const daily = new Map();
     scopedTrend.forEach(stat => {
-      const date = new Date(stat.bucket);
+      const date = fromFactoryClock(stat.bucket);
       const key = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
       const dayStart = new Date(date.getFullYear(), date.getMonth(), date.getDate());
       const useMonthlyLabel = selectedTimePreset === 'this-year'
