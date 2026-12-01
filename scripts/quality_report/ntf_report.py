@@ -68,6 +68,27 @@ for pid, sid, day, job, mid, ng, code, ch in cur.fetchall():
     pairs[(pid, sid)] = (k, day)
     if ng: first_ng[(pid, sid)] = (code or "UNKNOWN_DEFECT", ch)
 IMP_ALL = json.loads(json.dumps(improvements.analyze(conn, os.path.join(RD, "ImprovementList.xlsx"), TODAY, sorted(EXCL), NOT_A_TEST), default=str))
+MS = (TODAY - dt.timedelta(days=1)).replace(day=1)              # report month
+PAIR = next(((m, [k for k, (_, mm) in enumerate(GROUPS) if mm == m]) for m in dict.fromkeys(mm for _, mm in GROUPS)
+             if sum(1 for _, mm in GROUPS if mm == m) >= 2), None)
+JT = defaultdict(lambda: [0, 0]); JOBS = defaultdict(lambda: defaultdict(int)); HID = defaultdict(lambda: [0, 0])
+if PAIR:
+    cur.execute("""SELECT s.line_id, s.name, d.channel_id, d.job_file, d.model_id, d.result, sum(d.total_count)::bigint
+                   FROM pcb_analytics_daily d JOIN stations s ON s.id = d.station_id
+                   WHERE d.bucket_date >= %s AND d.bucket_date < %s AND d.station_id = ANY(%s) AND d.error_code <> 'DEFECT_UNSPECIFIED'
+                   GROUP BY 1, 2, 3, 4, 5, 6""", (MS, TODAY, SIDS))
+    for li, sn, ch, job, mid, res, n in cur.fetchall():
+        if eff(job, mid) != MODEL_ID[PAIR[0]]: continue
+        r = JT[(li, sn, ch)]; r[0] += n
+        if res in ("NG", "FAIL"): r[1] += n
+        JOBS[(li, sn)][job or "?"] += n
+    # NG attempts stored with a placeholder PID ('NOT USED' / 'None'): one fake unit in NTF, so invisible there
+    cur.execute("""SELECT s.line_id, s.name, count(*) FILTER (WHERE p.result IN ('NG', 'FAIL') AND (p.pid IS NULL OR p.pid IN ('NOT USED', 'None'))), count(*)
+                   FROM pcb_results p JOIN stations s ON s.id = p.station_id
+                   WHERE p.station_id = ANY(%s) AND p.inspect_time >= (%s::timestamp AT TIME ZONE 'UTC') AND p.inspect_time < (%s::timestamp AT TIME ZONE 'UTC')
+                     AND COALESCE(p.error_code, '') !~* %s
+                   GROUP BY 1, 2""", (SIDS, ts_(MS), ts_(TODAY), NOT_A_TEST))
+    for li, sn, h, n in cur.fetchall(): HID[(li, sn)] = [h, n]
 conn.close()
 
 def stats(k, a, b, sid=None):
@@ -299,14 +320,86 @@ table(fp.s, 0.53, yp, 12.24, prows, [0.3, 1.25, 4.15, 4.05, 0.5, 0.95, 1.04], ro
 textbox(fp.s, 0.53, yp + 0.3 + 0.62 * len(plan) + 0.05, 12.24, 0.2,
         ["* NG rate / NTF by jig are available in PMSystem2 (pcb_ntf_summaries: NG step and jig of the first NG). Unit = one PCB at one station."], size=8, color=G3)
 
+# ---- same model on two lines: how to bring the worse line to the better one (report month) ----
+PAIR_SLIDE = None
+if PAIR:
+    m_, ks = PAIR
+    MSTAT = {k: stats(k, MS, TODAY) for k in ks}
+    kw = max(ks, key=lambda k: MSTAT[k]["ntf"] or 0); kb = min(ks, key=lambda k: MSTAT[k]["ntf"] or 99)
+    Lw, Lb = GROUPS[kw][0], GROUPS[kb][0]; Rw, Rb = MSTAT[kw]["ntf"], MSTAT[kb]["ntf"]; Uw = MSTAT[kw]["pairs"]
+    sid_of = lambda k, name: next((s_ for s_ in SIDS if STN[s_] == name and ST_LINE[s_] == LINE_ID[GROUPS[k][0]]), None)
+    rowsP = []
+    for name in sorted({STN[s_] for s_ in SIDS if ST_LINE[s_] == LINE_ID[Lw]}):
+        sw, sb = sid_of(kw, name), sid_of(kb, name)
+        if sw is None or sb is None: continue
+        a_, b_ = stats(kw, MS, TODAY, sw), stats(kb, MS, TODAY, sb)
+        if not a_["pairs"] or not b_["pairs"]: continue
+        r1, r2 = a_["ntf"], b_["ntf"]; pts_ = (r1 - r2) * a_["pairs"] / Uw
+        diff = sorted(((a_["items"].get(c, 0) / a_["pairs"] - b_["items"].get(c, 0) / b_["pairs"]) * 100, c) for c in set(a_["items"]) | set(b_["items"]))[::-1]
+        code = diff[0][1] if diff and diff[0][0] > 0 else None
+        cause, act, pic = [], [], []
+        if code: cause.append(f"{code} {a_['items'].get(code, 0) * 100 / a_['pairs']:.2f}% vs {b_['items'].get(code, 0) * 100 / b_['pairs']:.2f}%")
+        jj = sorted(a_["jigs"].items(), key=lambda kv: -kv[1][1])
+        if jj and jj[0][1][1] * 100 >= 40 * max(a_["ng"], 1):
+            (s_j, ch_j), (_, n_j) = jj[0]; nm, ip = JIG.get(ch_j, (str(ch_j), ""))
+            jr = JT.get((LINE_ID[Lw], name, ch_j)); med = sorted(v[1] * 100 / v[0] for k_, v in JT.items() if k_[0] == LINE_ID[Lw] and k_[1] == name and v[0] >= 300)
+            cause.append(f"{nm} = {n_j * 100 // max(a_['ng'], 1)}% of NG" + (f" (Re-test {jr[1] * 100 / jr[0]:.0f}% vs median {med[len(med) // 2]:.1f}%)" if jr and jr[0] and med else ""))
+            act.append(f"Repair {nm} ({ip})"); pic.append("Maintenance")
+        jw = max(JOBS[(LINE_ID[Lw], name)].items(), key=lambda kv: kv[1], default=("", 0))[0]
+        jb = max(JOBS[(LINE_ID[Lb], name)].items(), key=lambda kv: kv[1], default=("", 0))[0]
+        if jw and jb and jw != jb:
+            cp = os.path.commonprefix([jw, jb]); cp = cp[:cp.rfind("_") + 1] if "_" in cp else cp
+            tail = lambda j: re.sub(r"\.JOB$", "", j[len(cp):], flags=re.I) or "standard"
+            cause.append(f"program …{tail(jw)} vs …{tail(jb)} on {Lb}"); act.append(f"Compare / align the program with {Lb}"); pic.append("Test eng. + LGE")
+        h = HID.get((LINE_ID[Lw], name), [0, 0]); hb_ = HID.get((LINE_ID[Lb], name), [0, 0])
+        if h[1] and h[0] * 100 >= 5 * h[1]:
+            cause.append(f"{h[0] * 100 / h[1]:.0f}% of tests NG with PID 'NOT USED' (vs {hb_[0] * 100 / max(hb_[1], 1):.0f}%), not in NTF")
+            act.append("Fix the FID / PID reading on all jigs"); pic.append("Test eng. + Maintenance")
+        if not act and code: act.append(f"Analyse NG logs of {code}; compare jig hardware with {Lb}"); pic.append("Test eng.")
+        rowsP.append((pts_, name, r1, r2, "; ".join(cause) or "–", "; ".join(act) or "Keep", " / ".join(dict.fromkeys(pic)) or "–"))
+    rowsP.sort(reverse=True)
+    proj = Rw - sum(r[0] for r in rowsP if r[0] > 0)
+    PAIR_SLIDE = S[37]
+    fq = Frame(PAIR_SLIDE, f"{short(m_)}: {Lw} → {Lb} Level", f"NTF {dm(MS)} to {dm(TODAY - dt.timedelta(days=1))} (after the actions) · same model on both lines")
+    yq = fq.section("NTF by station", w=5.9, unit="(Unit: % of units)")
+    chq = column_chart(fq.s, 0.53, yq, 5.9, 1.95, [r[1] for r in rowsP], [(Lw, [round(r[2], 2) for r in rowsP]), (Lb, [round(r[3], 2) for r in rowsP])],
+                       [RED, GREEN], fmt='0.0', gap=60, overlap=-10, lo=0, name="Pair NTF")
+    chart_text(chq, 10)
+    for s_ in chq.plots[0].series: s_.data_labels.font.size = Pt(10)
+    chq.legend.font.size = Pt(10); chq.category_axis.tick_labels.font.size = Pt(10); chq.value_axis.tick_labels.font.size = Pt(10)
+    fq.section("Key points", x=6.73, w=6.04)
+    kq = [[("• ", {}), (f"{Lw} {Rw:.2f}% vs {Lb} {Rb:.2f}%: gap {Rw - Rb:.2f} points", {"bold": True})],
+          [("• ", {}), ("Gap from " + ", ".join(f"{r[1]} {r[0]:+.2f}" for r in rowsP if r[0] > 0.05), {})],
+          [("• ", {}), (f"Close these gaps → {Lw} ≈ ", {}), (f"{proj:.1f}%", {"bold": True, "color": GREEN}), (f" ({Lb} {Rb:.1f}%)", {})]]
+    hid = [r for r in rowsP if "NOT USED" in r[4]]
+    if hid: kq.append([("• ", {}), (f"{', '.join(r[1] for r in hid)}: NG without a real PID is not in NTF – see Re-test", {"color": RED})])
+    textbox(fq.s, 6.73, yq, 6.04, 1.95, kq, size=10, space_after=3, name="Pair key points")
+    yt = fq.section("Root cause and action by station", y=yq + 2.12, unit="(PIC = role)")
+    trows = [["Station", f"NTF {Lw[-3:]} / {Lb[-3:]}", "Root cause found", "Action", "PIC", "Expected"]]
+    for pts_, name, r1, r2, cause, act, pic in rowsP:
+        trows.append([name, f"{r1:.2f} / {r2:.2f}%", cause, act, pic, f"−{pts_:.1f} pt" if pts_ > 0.05 else "–"])
+    th = min(0.62, (6.86 - yt - 0.34) / len(rowsP))
+    table(fq.s, 0.53, yt, 12.24, trows, [1.0, 1.35, 4.6, 3.0, 1.3, 0.99], row_h=th, header_h=0.34, size=10,
+          cell_fmt=lambda i, j, v: ({"align": PP_ALIGN.LEFT} if j in (2, 3) else {}) | ({"bold": True} if j == 0 else {}), name="Pair actions")
+    for sh in fq.s.shapes:                                       # nothing below 10 pt on this page
+        tfs = [sh.text_frame] if sh.has_text_frame else []
+        if getattr(sh, "has_table", False) and sh.has_table: tfs = [c.text_frame for r in sh.table.rows for c in r.cells]
+        for tf in tfs:
+            for pp in tf.paragraphs:
+                for r in pp.runs:
+                    if r.font.size is not None and r.font.size.pt < 10: r.font.size = Pt(10)
+
 # ---- end, drop unused, page numbers ----
 strip_annotations(S[39])
-keep = {id(S[0]), id(S[2]), id(S[11]), id(S[38]), id(S[39])} | {id(s) for s in DETAIL[:len(GROUPS)]} | {id(s) for s in PCA_SLOTS[:len(PCA)]}
+keep = {id(S[0]), id(S[2]), id(S[11]), id(S[38]), id(S[39])} | ({id(PAIR_SLIDE)} if PAIR_SLIDE else set()) | {id(s) for s in DETAIL[:len(GROUPS)]} | {id(s) for s in PCA_SLOTS[:len(PCA)]}
 lst = prs.slides._sldIdLst
 for sl in S:
     if id(sl) in keep: continue
     for e in list(lst):
         if prs.part.related_part(e.rId) is sl.part: prs.part.drop_rel(e.rId); lst.remove(e)
+if PAIR_SLIDE is not None:                                     # right after the NTF rate page
+    lst_ = prs.slides._sldIdLst; ids_ = {prs.part.related_part(e.rId): e for e in lst_}
+    el_ = ids_[PAIR_SLIDE.part]; lst_.remove(el_); ids_[S[2].part].addnext(el_)
 for el in list(prs.part._element.iter("{http://schemas.microsoft.com/office/powerpoint/2010/main}sectionLst")):
     ext = el.getparent(); ext.getparent().remove(ext)
 for idx, sl in enumerate(list(prs.slides), 1):
