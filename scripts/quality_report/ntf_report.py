@@ -14,7 +14,9 @@ from collections import defaultdict
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import qfast, improvements
 from pptlib import *
+import pca
 from pca import pca_page, verification_summary
+pca.MODE = "ntf"                                                # everything in this report is NTF (units), not test attempts
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--groups", nargs="+", default=["Line 6-1=BMW ICON25 NAD", "Line 6-1=BMW Wave High NAD", "Line 6-2=BMW Wave High NAD"])
@@ -82,13 +84,6 @@ if PAIR:
         r = JT[(li, sn, ch)]; r[0] += n
         if res in ("NG", "FAIL"): r[1] += n
         JOBS[(li, sn)][job or "?"] += n
-    # NG attempts stored with a placeholder PID ('NOT USED' / 'None'): one fake unit in NTF, so invisible there
-    cur.execute("""SELECT s.line_id, s.name, count(*) FILTER (WHERE p.result IN ('NG', 'FAIL') AND (p.pid IS NULL OR p.pid IN ('NOT USED', 'None'))), count(*)
-                   FROM pcb_results p JOIN stations s ON s.id = p.station_id
-                   WHERE p.station_id = ANY(%s) AND p.inspect_time >= (%s::timestamp AT TIME ZONE 'UTC') AND p.inspect_time < (%s::timestamp AT TIME ZONE 'UTC')
-                     AND COALESCE(p.error_code, '') !~* %s
-                   GROUP BY 1, 2""", (SIDS, ts_(MS), ts_(TODAY), NOT_A_TEST))
-    for li, sn, h, n in cur.fetchall(): HID[(li, sn)] = [h, n]
 conn.close()
 
 def stats(k, a, b, sid=None):
@@ -105,6 +100,68 @@ def stats(k, a, b, sid=None):
         # jig of the pair's test is only known for NG pairs; pair counts per jig use NG pairs only
     return {"pairs": n, "ng": ng, "ntf": ng * 100.0 / n if n else None, "items": items, "item_st": item_st, "item_jig": item_jig, "jigs": jigs}
 SB = [stats(k, *BEF[k]) for k in range(len(GROUPS))]; SA = [stats(k, *AFT[k]) for k in range(len(GROUPS))]
+
+# ---- NTF verification of each action: NTF of its NG step at its station, 28 days before vs up to 28 days after ----
+import math
+from improvements import _in_family
+def _p2(nb, tb, na, ta):
+    if not tb or not ta: return 1.0
+    p_ = (nb + na) / (tb + ta)
+    if p_ in (0, 1): return 1.0
+    return math.erfc(abs(nb / tb - na / ta) / math.sqrt(p_ * (1 - p_) * (1 / tb + 1 / ta)) / math.sqrt(2))
+def ntf_verify(x):
+    k = next((i for i, (l, m) in enumerate(GROUPS) if l == x["line"] and m == x["model"]), None)
+    if k is None: return x
+    sid = next((s_ for s_ in SIDS if STN[s_] == x["station"] and ST_LINE[s_] == LINE_ID[x["line"]]), None)
+    d = dt.date.fromisoformat(x["date"][:10]); b0, b1 = d - dt.timedelta(days=28), d
+    a0, a1 = d + dt.timedelta(days=1), min(TODAY, d + dt.timedelta(days=29))
+    day_u = defaultdict(int); day_f = defaultdict(int); day_s = defaultdict(int); jig_f = defaultdict(int)
+    for key, (g, dd_) in pairs.items():
+        if g != k or key[1] != sid: continue
+        day_u[dd_] += 1
+        f_ = first_ng.get(key)
+        if f_:
+            day_s[dd_] += 1
+            if _in_family(f_[0], x["code"]):
+                day_f[dd_] += 1
+                if a0 <= dd_ < a1: jig_f[f_[1]] += 1
+    sm = lambda dct, lo, hi: sum(v for dd_, v in dct.items() if lo <= dd_ < hi)
+    ub, ua = sm(day_u, b0, b1), sm(day_u, a0, a1); fb, fa = sm(day_f, b0, b1), sm(day_f, a0, a1)
+    rb_ = fb * 100 / ub if ub else None; ra_ = fa * 100 / ua if ua else None
+    days_after = max(0, (a1 - a0).days)
+    chg = (ra_ - rb_) * 100 / rb_ if rb_ and ra_ is not None else None
+    pv = _p2(fb, ub, fa, ua)
+    if ua < 300 or days_after < 3 or rb_ is None: verdict = "Insufficient data"
+    elif rb_ == 0: verdict = "No baseline"
+    elif chg <= -30 and pv < 0.05: verdict = "Effective"
+    elif chg <= -10 and pv < 0.05: verdict = "Small improvement"
+    elif chg >= 30 and pv < 0.05: verdict = "Worse"
+    else: verdict = "No clear effect"
+    if days_after < 7 and verdict not in ("Insufficient data", "No baseline"): verdict += " (early)"
+    daily = days_after < 14
+    pts = []
+    if daily:
+        for i in range(28 + 1 + days_after):
+            dd_ = b0 + dt.timedelta(days=i)
+            if dd_ == d or not day_u.get(dd_): continue
+            pts.append((dm(dd_), day_f.get(dd_, 0) * 100 / day_u[dd_], dd_ > d, day_u[dd_]))
+    else:
+        w = b0 - dt.timedelta(days=b0.weekday())
+        while w < a1:
+            e = w + dt.timedelta(days=7)
+            u = sum(v for dd_, v in day_u.items() if w <= dd_ < e and dd_ != d and b0 <= dd_ < a1)
+            if u: pts.append((f"W{w.isocalendar()[1]}", sum(v for dd_, v in day_f.items() if w <= dd_ < e and dd_ != d and b0 <= dd_ < a1) * 100 / u, e > a0 + dt.timedelta(days=3), u))
+            w = e
+    notes = []
+    if days_after < 28: notes.append(f"only {days_after} days after")
+    tf = sum(jig_f.values())
+    if tf >= 10:
+        ch_, n_ = max(jig_f.items(), key=lambda kv: kv[1])
+        if n_ * 100 >= 40 * tf: notes.append(f"after the action {JIG.get(ch_, (str(ch_), ''))[0]} ({JIG.get(ch_, ('', ''))[1]}) = {n_} of {tf} NG units ({n_ * 100 // tf}%)")
+    return dict(x, rate_before=rb_, rate_after=ra_, change_pct=chg, p_value=pv, verdict=verdict, days_after=days_after,
+                retest_before=sm(day_s, b0, b1) * 100 / ub if ub else None, retest_after=sm(day_s, a0, a1) * 100 / ua if ua else None,
+                trend=pts, trend_daily=daily, notes=notes, before=[b0.isoformat(), b1.isoformat()], after=[a0.isoformat(), a1.isoformat()])
+IMP_ALL = [ntf_verify(x) for x in IMP_ALL]                       # same numbers as the monthly report, NTF values for these lines
 
 # ======================= deck =======================
 prs = Presentation(os.path.join(HERE, "assets", "skeleton_monthly.pptx")); S = list(prs.slides)
@@ -144,9 +201,10 @@ for k in range(len(GROUPS)):
 from improvements import _in_family
 from pca import codes_short
 def rate(S_, k, fam, sid=None):
-    """% of all units of the group whose first NG was in this NG step family (at this station)."""
+    """NTF of an NG step: units whose first NG was in this NG step family / units tested (at this station when given, as on the verification pages)."""
     n = sum(v for c, st_ in S_[k]["item_st"].items() if _in_family(c, fam) for s_, v in st_.items() if sid is None or s_ == sid)
-    return n * 100.0 / S_[k]["pairs"] if S_[k]["pairs"] else 0.0
+    den = stats(k, *(BEF[k] if S_ is SB else AFT[k]), sid)["pairs"] if sid is not None else S_[k]["pairs"]
+    return n * 100.0 / den if den else 0.0
 items, acts = [], []            # row i of 'items' and row i of 'acts' are the same finding (one row per action / increased NG step)
 for k, (line, model) in enumerate(GROUPS):
     imp = sorted(((n_, x) for n_, x in enumerate(IMP_ALL, 1) if x["line"] == line and x["model"] == model), key=lambda t: (t[1]["date"], t[0]))
@@ -204,7 +262,7 @@ if "power supply" in acts_txt and ("4v" in acts_txt or "14v" in acts_txt):
     GEN.append(("Check the jig power supply setting (14 V) after a model change", "Each model change", "Production"))
 GEN += [
     ("Golden sample (1 OK + 1 NG) on every jig", "Every shift", "Production"),
-    ("Jig alarm: NG > 1.5× station average → stop and check", "Daily", "QA"),
+    ("Jig alarm: one jig with ≥ 40% of the NTF NG units of its station → stop and check", "Daily", "QA"),
     ("Review NTF by jig; verify new actions after 1 and 4 weeks", "Weekly", "QA (team leader)"),
     ("Keep spare pogo pins and one spare jig per station", "Monthly stock check", "Maintenance"),
 ]
@@ -296,7 +354,7 @@ others = sorted({l for l in ["Line 6-1", "Line 6-2"]} - set())
 plan = [
     ("Jig maintenance", "Clean pins and pads of every FID / RF jig weekly; replace pogo pins by test count (count per jig from PMSystem2); keep a PM record per jig",
      f"Pin / pad actions worked: {len(eff_pin)} of {len(pin)} Effective ({nums(eff_pin)})", "Weekly"),
-    ("Jig monitoring", "Daily PMSystem2 check: jig with NG rate > 1.5× its station average or NTF NG concentrated on one jig → stop and check that jig",
+    ("Jig monitoring", "Daily PMSystem2 check: one jig with ≥ 40% of the NTF NG units of its station → stop and check that jig",
      ("NG concentrated on one jig: " + ", ".join(inc_jigs)) if inc_jigs else "NTF NG concentrated on single jigs", "Daily"),
     ("Start-of-shift check", "Run a golden sample (1 OK + 1 NG) on every FCT jig at shift start and after any pin change",
      ("NG came back on one jig after the pin change: " + "; ".join(spikes[:3])) if spikes else "Contact problems appear on single jigs", "Every shift"),
@@ -343,7 +401,7 @@ if PAIR:
         if jj and jj[0][1][1] * 100 >= 40 * max(a_["ng"], 1):
             (s_j, ch_j), (_, n_j) = jj[0]; nm, ip = JIG.get(ch_j, (str(ch_j), ""))
             jr = JT.get((LINE_ID[Lw], name, ch_j)); med = sorted(v[1] * 100 / v[0] for k_, v in JT.items() if k_[0] == LINE_ID[Lw] and k_[1] == name and v[0] >= 300)
-            cause.append(f"{nm} = {n_j * 100 // max(a_['ng'], 1)}% of NG" + (f" (Re-test {jr[1] * 100 / jr[0]:.0f}% vs median {med[len(med) // 2]:.1f}%)" if jr and jr[0] and med else ""))
+            cause.append(f"{nm} = {n_j} of {a_['ng']} NG units ({n_j * 100 // max(a_['ng'], 1)}%)")
             act.append(f"Repair {nm} ({ip})"); pic.append("Maintenance")
         jw = max(JOBS[(LINE_ID[Lw], name)].items(), key=lambda kv: kv[1], default=("", 0))[0]
         jb = max(JOBS[(LINE_ID[Lb], name)].items(), key=lambda kv: kv[1], default=("", 0))[0]
@@ -351,10 +409,6 @@ if PAIR:
             cp = os.path.commonprefix([jw, jb]); cp = cp[:cp.rfind("_") + 1] if "_" in cp else cp
             tail = lambda j: re.sub(r"\.JOB$", "", j[len(cp):], flags=re.I) or "standard"
             cause.append(f"program …{tail(jw)} vs …{tail(jb)} on {Lb}"); act.append(f"Compare / align the program with {Lb}"); pic.append("Test eng. + LGE")
-        h = HID.get((LINE_ID[Lw], name), [0, 0]); hb_ = HID.get((LINE_ID[Lb], name), [0, 0])
-        if h[1] and h[0] * 100 >= 5 * h[1]:
-            cause.append(f"{h[0] * 100 / h[1]:.0f}% of tests NG with PID 'NOT USED' (vs {hb_[0] * 100 / max(hb_[1], 1):.0f}%), not in NTF")
-            act.append("Fix the FID / PID reading on all jigs"); pic.append("Test eng. + Maintenance")
         if not act and code: act.append(f"Analyse NG logs of {code}; compare jig hardware with {Lb}"); pic.append("Test eng.")
         rowsP.append((pts_, name, r1, r2, "; ".join(cause) or "–", "; ".join(act) or "Keep", " / ".join(dict.fromkeys(pic)) or "–"))
     rowsP.sort(reverse=True)
@@ -371,8 +425,6 @@ if PAIR:
     kq = [[("• ", {}), (f"{Lw} {Rw:.2f}% vs {Lb} {Rb:.2f}%: gap {Rw - Rb:.2f} points", {"bold": True})],
           [("• ", {}), ("Gap from " + ", ".join(f"{r[1]} {r[0]:+.2f}" for r in rowsP if r[0] > 0.05), {})],
           [("• ", {}), (f"Close these gaps → {Lw} ≈ ", {}), (f"{proj:.1f}%", {"bold": True, "color": GREEN}), (f" ({Lb} {Rb:.1f}%)", {})]]
-    hid = [r for r in rowsP if "NOT USED" in r[4]]
-    if hid: kq.append([("• ", {}), (f"{', '.join(r[1] for r in hid)}: NG without a real PID is not in NTF – see Re-test", {"color": RED})])
     textbox(fq.s, 6.73, yq, 6.04, 1.95, kq, size=10, space_after=3, name="Pair key points")
     yt = fq.section("Root cause and action by station", y=yq + 2.12, unit="(PIC = role)")
     trows = [["Station", f"NTF {Lw[-3:]} / {Lb[-3:]}", "Root cause found", "Action", "PIC", "Expected"]]

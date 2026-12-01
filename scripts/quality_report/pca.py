@@ -30,11 +30,18 @@ def pca_cell(cell, paras, size=9.5, align=PP_ALIGN.LEFT, anchor=MSO_ANCHOR.TOP, 
     style_cell(cell, paras, size=size, color=color, fill=fill, align=align, top=BORDER, bottom=BORDER, left=left, right=right)
     cell.vertical_anchor = anchor
     cell.margin_left = Inches(0.08); cell.margin_top = Inches(0.08); cell.margin_right = Inches(0.05)
+LABELS = {"tests": {"unit": "(Unit: % of test attempts)", "of": "of tests", "station": "Station Re-test", "chart": "% of tests", "st_hdr": "Re-test B → A",
+                    "foot": "* NG step B/A = NG attempts with that NG step / test attempts at the line + station + model, 28 days before vs up to 28 days after "},
+          "ntf": {"unit": "(Unit: % of units)", "of": "of units", "station": "Station NTF", "chart": "NTF % of units", "st_hdr": "Station NTF B → A",
+                  "foot": "* NG step B/A = units whose first NG was that NG step / units tested at the line + station + model (NTF), 28 days before vs up to 28 days after "}}
+MODE = "tests"                                  # an NTF report sets pca.MODE = "ntf"
+def L(k): return LABELS[MODE][k]
+
 def pca_page(sl, num_, x):
     """x = one improvement from improvements.analyze (JSON form: dates as ISO strings)."""
     d_ = dt.date.fromisoformat(x["date"]); wk_ = f"W{d_.isocalendar()[1]}"
     f = Frame(sl, "Verify Corrective Action", f"#{num_} · {x['line']} · {x['station']} · {x['model']}")
-    f.section(f"Issue: {codes_short(x['code']) or '–'}" + (" (detected from data)" if x.get("auto_code") else ""), unit="(Unit: % of test attempts)")
+    f.section(f"Issue: {codes_short(x['code']) or '–'}" + (" (detected from data)" if x.get("auto_code") else ""), unit=L("unit"))
     gf = f.s.shapes.add_table(2, 6, Inches(TX), Inches(TY), Inches(sum(COLS)), Inches(H0 + H1)); gf.name = f"PCA table {num_}"
     tbl = gf.table; tblPr = tbl._tbl.tblPr; tblPr.set("firstRow", "0"); tblPr.set("bandRow", "0")
     sid_ = tblPr.find(qn("a:tableStyleId"))
@@ -48,7 +55,7 @@ def pca_page(sl, num_, x):
     pca_cell(tbl.cell(1, 0), [str(num_)], size=10.5, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE, left=None)
     res_col = GREEN if (x["change_pct"] or 0) < 0 else RED
     paras = [[("Issue", {"bold": True})],
-             f"{codes_short(x['code']) or '–'} on {x['line']} {x['station']} ({x['model']}): {pc(x['rate_before'])} of tests before the action.",
+             f"{codes_short(x['code']) or '–'} on {x['line']} {x['station']} ({x['model']}): {pc(x['rate_before'])} {L("of")} before the action.",
              "",
              [("Corrective action", {"bold": True})],
              x["action"] or "–",
@@ -59,7 +66,7 @@ def pca_page(sl, num_, x):
     result = [[("Result", {"bold": True})],
               [("NG step: ", {}), (f"{pc(x['rate_before'])} → {pc(x['rate_after'])}", {"bold": True, "color": res_col}),
                (f" ({x['change_pct']:+.0f}%)" if x["change_pct"] is not None else "", {"color": res_col}),
-               (f"   ·   Station Re-test: {pc(x['retest_before'], 1)} → {pc(x['retest_after'], 1)}", {})],
+               (f"   ·   {L('station')}: {pc(x['retest_before'], 1)} → {pc(x['retest_after'], 1)}", {})],
               [("Verdict: ", {}), (x["verdict"], {"bold": True, "color": VCOL.get(vbase(x["verdict"]), DARK)}),
                (f"   ·   before {dd(x['before'][0])} to {dd((dt.date.fromisoformat(x['before'][1]) - dt.timedelta(days=1)).isoformat())}, "
                 f"after {dd(x['after'][0])} to {dd((dt.date.fromisoformat(x['after'][1]) - dt.timedelta(days=1)).isoformat())}", {"color": G3})]]
@@ -80,7 +87,7 @@ def pca_page(sl, num_, x):
         gch = f.s.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(cx), Inches(cy), Inches(COLS[2] - 0.16), Inches(H1 - 1.05), cd)
         gch.name = f"Trend {num_}"
         ch = gch.chart; chart_text(ch, 8); ch.has_legend = False
-        ch.has_title = True; ch.chart_title.text_frame.text = f"{codes_short(x['code'])} – % of tests"
+        ch.has_title = True; ch.chart_title.text_frame.text = f"{codes_short(x['code'])} – {L('chart')}"
         for r_ in ch.chart_title.text_frame.paragraphs[0].runs: font(r_, 9, DARK, True)
         plot = ch.plots[0]; plot.gap_width = 40
         ser = plot.series[0]
@@ -98,8 +105,8 @@ def ddw(s):                                    # date with its ISO week, e.g. 30
 def verification_summary(sl, items, subtitle):
     """'Improvement Verification' summary table: items = [(number, improvement)] in the order to show."""
     f = Frame(sl, "Improvement Verification", subtitle)
-    yy = f.section("Summary", unit="(Unit: % of test attempts)")
-    rows = [["#", "Line", "Station", "Model", "NG step", "Action", "Date", "NG step B", "NG step A", "Change", "Re-test B → A", "Verdict"]]
+    yy = f.section("Summary", unit=L("unit"))
+    rows = [["#", "Line", "Station", "Model", "NG step", "Action", "Date", "NG step B", "NG step A", "Change", L("st_hdr"), "Verdict"]]
     for n_, x in items:
         rows.append([str(n_), x["line"], x["station"], x["model"].replace("BMW ", ""), (codes_short(x["code"]) or "–") + (" *" if x.get("auto_code") else ""),
                      x["action"] or "–", ddw(x["date"]), pc(x["rate_before"]), pc(x["rate_after"]),
@@ -114,7 +121,7 @@ def verification_summary(sl, items, subtitle):
     table(f.s, 0.53, yy, 12.24, rows, [0.3, 0.7, 0.75, 1.15, 1.8, 3.35, 0.8, 0.6, 0.6, 0.6, 1.0, 1.2], row_h=rh_, size=7,
           cell_fmt=fmt, name="Improvement summary")
     textbox(f.s, 0.53, yy + rh_ * len(rows) + 0.06, 12.24, 0.4,
-            ["* NG step B/A = NG attempts with that NG step / test attempts at the line + station + model, 28 days before vs up to 28 days after "
+            [L("foot") +
              "(action day excluded). Effective = -30% or more and p < 0.05. * = NG step detected from the data. "
              "(early) = fewer than 7 days after the action. One 'Verify Corrective Action' page with the trend follows for each improvement "
              "except 'Insufficient data'."], size=8, color=G3)
