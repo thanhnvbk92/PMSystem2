@@ -137,6 +137,7 @@ export const ProductionApi = {
 
 export const CommandApi = {
   sendCommand: (data) => api.post('/commands/send', data).then(res => res.data),
+  shareLogFolders: (data) => api.post('/commands/share-log-folders', data).then(res => res.data),
   changeModel: (data) => api.post('/commands/change-model', data).then(res => res.data),
   restartApp: (data) => api.post('/commands/restart', data).then(res => res.data),
   updateApp: async (data) => {

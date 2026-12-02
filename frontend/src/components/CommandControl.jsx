@@ -102,7 +102,7 @@ export default function CommandControl({ lines = [], stations = [], channels = [
     setIsTreeOpen(false);
   };
 
-  // Active Command Tab: 'change-model' | 'update' | 'restart' | 'time-sync' | 'custom' | 'cmd-exec'
+  // Active Command Tab: 'change-model' | 'update' | 'restart' | 'time-sync' | 'share-logs' | 'custom' | 'cmd-exec'
   const [activeCommandTab, setActiveCommandTab] = useState('change-model');
 
   // Command Form State
@@ -419,6 +419,8 @@ export default function CommandControl({ lines = [], stations = [], channels = [
       const displayMsg =
         message ||
         error ||
+        (result && typeof result === 'object' && (result.stdout || result.stderr)
+          ? [result.stdout, result.stderr].filter(Boolean).join('\n') : null) ||
         (result ? (typeof result === 'object' ? JSON.stringify(result) : String(result)) : null) ||
         (isSuccess ? 'Thực thi lệnh thành công' : isRunning ? 'Đang thực thi lệnh...' : 'Lỗi thực thi lệnh');
 
@@ -575,6 +577,55 @@ export default function CommandControl({ lines = [], stations = [], channels = [
           command: cmdName,
           data: null,
         });
+      } else if (activeCommandTab === 'share-logs') {
+        if (!window.confirm(`Share thư mục cha của thư mục log trên các PC online của ${targetDesc}?\n\n`
+          + 'Mỗi PC: bật tài khoản Guest, cho truy cập qua mạng không cần mật khẩu, mở firewall chia sẻ file, '
+          + 'share thư mục (tên share = tên thư mục) chỉ đọc cho Everyone.')) {
+          setIsSending(false);
+          return;
+        }
+        const result = await CommandApi.shareLogFolders({
+          ...targetPayload,
+          channelIds: targeted.map((channel) => channel.id),
+        });
+        const sent = result?.sent || [];
+        const skipped = result?.skipped || [];
+        setExecutionStatuses((prev) => {
+          const next = { ...prev };
+          targeted.forEach((c) => {
+            const s = sent.find((x) => x.channelId === c.id);
+            const k = skipped.find((x) => x.channelId === c.id);
+            next[`channel-${c.id}`] = s
+              ? { status: 'sending', timestamp: nowTime, message: 'Đã gửi lệnh share, đang chờ PC chạy...' }
+              : { status: 'error', timestamp: nowTime, message: k?.reason || 'Không có PC đang kết nối' };
+          });
+          return next;
+        });
+        setCommandHistory((prev) => [
+          ...sent.map((x) => ({
+            id: `share-${x.commandId}`,
+            commandId: x.commandId,
+            channelId: x.channelId,
+            command: 'share.logs',
+            detail: (x.shares || []).map((sh) => sh.unc || sh.path).join('   '),
+            targetText: `🎯 ${x.label}`,
+            timestamp: nowTime,
+            status: 'sending',
+            response: 'Đã gửi. Đang chờ PC chạy script share...',
+          })),
+          ...(skipped.length ? [{
+            id: `share-skip-${Date.now()}`,
+            command: 'share.logs',
+            targetText: `${skipped.length} PC không gửi`,
+            detail: skipped.slice(0, 30).map((x) => `${x.label}: ${x.reason}`).join(' · '),
+            timestamp: nowTime,
+            status: 'error',
+            response: 'PC offline hoặc chưa báo thư mục log',
+          }] : []),
+          ...prev,
+        ].slice(0, MAX_HISTORY));
+        showToast('success', `Đã gửi lệnh share thư mục log tới ${sent.length} PC${skipped.length ? ` (${skipped.length} PC không gửi)` : ''}.`);
+        return;
       } else if (activeCommandTab === 'custom') {
         if (!customCommand.trim()) {
           showToast('error', 'Vui lòng nhập lệnh tùy chỉnh!');
@@ -1279,6 +1330,18 @@ export default function CommandControl({ lines = [], stations = [], channels = [
               </button>
 
               <button
+                onClick={() => setActiveCommandTab('share-logs')}
+                className={`pb-3 text-xs font-medium transition-all relative flex items-center gap-2 ${
+                  activeCommandTab === 'share-logs'
+                    ? 'text-amber-700 border-b-2 border-amber-400'
+                    : 'text-slate-600 hover:text-slate-800'
+                }`}
+              >
+                <FolderOpen className="w-3.5 h-3.5" />
+                <span>Share Thư Mục Log</span>
+              </button>
+
+              <button
                 onClick={() => setActiveCommandTab('custom')}
                 className={`pb-3 text-xs font-medium transition-all relative flex items-center gap-2 ${
                   activeCommandTab === 'custom'
@@ -1441,6 +1504,27 @@ export default function CommandControl({ lines = [], stations = [], channels = [
                   <p className="text-slate-500">
                     Kết quả trả về: giờ PC sau khi đồng bộ, số giây đã chỉnh, múi giờ của PC. Backup Log cần chạy với quyền Administrator để đổi được giờ.
                   </p>
+                </div>
+              )}
+
+              {/* TAB: SHARE LOG FOLDERS */}
+              {activeCommandTab === 'share-logs' && (
+                <div className="space-y-3 text-xs text-slate-700">
+                  <p>
+                    Share <b>thư mục cha</b> của thư mục log trên mỗi PC đang online trong phạm vi đã chọn, <b>chỉ đọc</b>,
+                    <b> không cần mật khẩu</b>. Tên share = tên thư mục, ví dụ <span className="font-mono">C:\BMW_TELEMATICS\RESULT</span> →
+                    <span className="font-mono"> \\10.224.x.x\BMW_TELEMATICS</span>.
+                  </p>
+                  <ul className="list-disc pl-5 space-y-1 text-slate-600">
+                    <li>Mỗi PC nhận lệnh riêng theo thư mục log nó đang báo về (một PC có thể có 2 share).</li>
+                    <li>Trên PC: bật tài khoản Guest, cho Guest truy cập qua mạng, mở firewall File and Printer Sharing, cấp quyền đọc cho Everyone.</li>
+                    <li>Share trùng tên nhưng khác thư mục: bỏ qua và báo lại; thư mục đã share sẵn: giữ nguyên.</li>
+                    <li>Kết quả từng PC hiện trong lịch sử lệnh (OK / SKIP / FAIL, SHARED tên|đường dẫn).</li>
+                  </ul>
+                  <div className="rounded-xl border border-amber-300 bg-amber-50 p-2 text-amber-800">
+                    Máy dùng để mở share chạy Windows 10/11 Enterprise/Education (hoặc Pro 24H2) có thể chặn truy cập Guest:
+                    cần bật <span className="font-mono">AllowInsecureGuestAuth</span> trên máy đó.
+                  </div>
                 </div>
               )}
 
