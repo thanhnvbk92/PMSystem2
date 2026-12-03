@@ -39,7 +39,9 @@ for l, m in GROUPS:
     ds = sorted(it["date"] for it in ITEMS if it["line"] == l and it["model"] == m)
     ACTS.append(ds[0] if ds else dt.date.fromisoformat(A.action))
 NOACT = [not any(it["line"] == l and it["model"] == m for it in ITEMS) for l, m in GROUPS]   # no action yet: --action = period start
-BEF = [(a - dt.timedelta(days=A.before_days), a) for a in ACTS]; AFT = [(a, TODAY) for a in ACTS]
+# with an action: the --before-days days before it; without one: the whole month before --action (month vs month)
+BEF = [(((a - dt.timedelta(days=1)).replace(day=1)) if na else a - dt.timedelta(days=A.before_days), a) for a, na in zip(ACTS, NOACT)]
+AFT = [(a, TODAY) for a in ACTS]
 TSS = [a - dt.timedelta(weeks=10) - dt.timedelta(days=(a - dt.timedelta(weeks=10)).weekday()) for a in ACTS]   # weekly trend start
 W0 = min(TSS + [b[0] for b in BEF])
 
@@ -172,7 +174,7 @@ def wk(d): return f"W{d.isocalendar()[1]}"
 def PB(k): return f"{dm(BEF[k][0])} to {dm(BEF[k][1] - dt.timedelta(days=1))}"
 def PA(k): return f"{dm(AFT[k][0])} to {dm(TODAY - dt.timedelta(days=1))}"
 def pc_(v, d=2): return "–" if v is None else f"{v:.{d}f}%"
-def short(m): return m.replace("BMW ", "").replace(" NAD", "")
+def short(m): return m.replace("BMW ", "")
 def gname(k): return f"{short(GROUPS[k][1])} · {GROUPS[k][0]}"
 def jname(sid, ch):
     n, ip = JIG.get(ch, (f"ch {ch}", None)); return f"{STN[sid]} {n}" + (f" ({ip})" if ip else "")
@@ -189,8 +191,10 @@ for r in range(len(gt.rows)):
         for extra in runs[1:]: extra._r.getparent().remove(extra._r)
 
 # ---- 2. NAD FCT NTF RATE (form) ----
-f = Frame(S[2], f"{NAME.upper()} NTF RATE", "NTF = units that were NG at least once / units tested (unit = one PCB at one station) · "
-          + (f"{PB(0)} vs {PA(0)} (no action in ImprovementList yet)" if all(NOACT) else "before / after per model and line from the first action in ImprovementList"))
+f = Frame(S[2], f"{NAME.upper()} NTF RATE", "NTF = units ever NG / units tested (unit = one PCB at one station) · "
+          + (f"{PB(0)} vs {PA(0)} (no action in ImprovementList yet)" if all(NOACT) else
+             ("with an action: 28 days before vs after it · without: "
+              f"{BEF[NOACT.index(True)][0]:%b} vs {AFT[NOACT.index(True)][0]:%b}" if any(NOACT) else "before / after per model and line from the first action in ImprovementList")))
 yy = f.section("NTF rate – before vs after", y=1.2, unit="(Unit: %)")
 cw = 3.92
 for k in range(len(GROUPS)):
@@ -237,7 +241,7 @@ for k, (line, model) in enumerate(GROUPS):
 assert len(items) == len(acts)
 # ---- below the cards: left = what was done on each line and which NG step it improved, right = general periodic actions ----
 TY2 = yy + 1.32
-y2 = f.section("Key points – top NG steps" if all(NOACT) else "Key points – actions done and NG steps improved", y=TY2, w=6.2)
+y2 = f.section("Key points – top NG steps" if all(NOACT) else ("Key points – actions done / top NG steps" if any(NOACT) else "Key points – actions done and NG steps improved"), y=TY2, w=6.2)
 f.section("Actions to keep NTF low", x=6.93, y=TY2, w=5.84, unit="(PIC = role)")
 H_ = 6.8 - y2
 pts = []
