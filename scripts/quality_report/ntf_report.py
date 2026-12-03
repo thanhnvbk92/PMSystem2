@@ -254,29 +254,47 @@ TY2 = yy + 1.32
 y2 = f.section("Key points – top NG steps" if all(NOACT) else ("Key points – actions done / top NG steps" if any(NOACT) else "Key points – actions done and NG steps improved"), y=TY2, w=6.2)
 f.section("Actions to keep NTF low", x=6.93, y=TY2, w=5.84, unit="(PIC = role)")
 H_ = 6.8 - y2
-pts = []
+def short_step(c):                                               # "[34465A] READ_CURRENT(mA)" -> "READ_CURRENT(mA)"
+    return re.sub(r"^\[[^\]]+\]\s*", "", codes_short(c))
+def short_act(t):                                                # "Replace pin at USB signal location" -> "Replace pin at USB"
+    t = re.split(r" which |,", t or "–")[0]
+    return re.sub(r"( signal)? location$", "", t.strip())
+KP = []                                                          # (level, runs): 0 = model + line, 1 = NG step, 2 = detail
 for k, (line, model) in enumerate(GROUPS):
-    pts.append([(f"{short(model)} · {line}  ", {"bold": True}),
-                (f"NTF {AFT[k][0]:%b} {SA[k]['ntf']:.2f}% (no action yet)", {"bold": True, "color": DARK}) if NOACT[k] else
-                (f"NTF {SB[k]['ntf']:.2f}% → {SA[k]['ntf']:.2f}%", {"bold": True, "color": GREEN if SA[k]['ntf'] < SB[k]['ntf'] else RED})])
+    KP.append((0, [(f"{short(model)} · {line}   ", {"bold": True}),
+                   (f"NTF {AFT[k][0]:%b} {SA[k]['ntf']:.2f}%", {"bold": True, "color": DARK}) if NOACT[k] else
+                   (f"NTF {SB[k]['ntf']:.2f}% → {SA[k]['ntf']:.2f}%", {"bold": True, "color": GREEN if SA[k]['ntf'] < SB[k]['ntf'] else RED})]))
     done = {}                                                   # (station, NG step) -> actions, rates
     imp = sorted(((n_, x) for n_, x in enumerate(IMP_ALL, 1) if x["line"] == line and x["model"] == model), key=lambda t: (t[1]["date"], t[0]))
     for n_, x in imp:
         sid = next((s_ for s_, nm in STN.items() if nm == x["station"] and ST_LINE[s_] == LINE_ID[line]), None)
         d = done.setdefault((x["station"], x["code"]), {"acts": [], "rb": rate(SB, k, x["code"], sid), "ra": rate(SA, k, x["code"], sid)})
-        d["acts"].append(f"#{n_} {x['action']}")
+        d["acts"].append(f"#{n_} {short_act(x['action'])}")
     for (stn, code), d in done.items():
-        pts.append([("• ", {}), (" + ".join(d["acts"]), {}), (f" → {codes_short(code)} ({stn}) ", {"bold": True}),
-                    (f"{d['rb']:.2f}% → {d['ra']:.2f}%", {"bold": True, "color": GREEN if d["ra"] < d["rb"] else RED})])
+        KP.append((1, [(f"{short_step(code)} ({stn})  ", {"bold": True}),
+                       (f"{d['rb']:.2f}% → {d['ra']:.2f}%", {"bold": True, "color": GREEN if d["ra"] < d["rb"] else RED})]))
+        KP.append((2, [(" · ".join(d["acts"]), {"color": G3})]))
     if not imp:                                                 # no action yet: the NG steps to work on
         for c, n in sorted(SA[k]["items"].items(), key=lambda kv: -kv[1])[:3]:
             sid_c = max(SA[k]["item_st"][c].items(), key=lambda kv: kv[1])[0]
-            ra_c = rate(SA, k, c, sid_c)
             jj = sorted(SA[k]["item_jig"][c].items(), key=lambda kv: -kv[1])
-            jtxt = f", {jj[0][1] * 100 // n}% on {jname(*jj[0][0]).split(' (')[0]}" if jj and jj[0][1] * 100 >= 40 * n else ", several jigs"
-            pts.append([("• ", {}), (f"{c} ({STN[sid_c]}) ", {"bold": True}), (f"{ra_c:.2f}%", {"bold": True, "color": DARK}), (jtxt, {})])
-    pts.append([(" ", {"size": 4})])
-textbox(f.s, 0.53, y2 + 0.02, 6.2, H_, pts[:-1], size=10, space_after=2, name="Key points")
+            jtxt = f" · {jname(*jj[0][0]).split(' (')[0].replace(STN[sid_c] + ' ', '')} {jj[0][1] * 100 // n}%" if jj and jj[0][1] * 100 >= 40 * n else ""
+            KP.append((1, [(f"{short_step(c)} ({STN[sid_c]})  ", {"bold": True}), (f"{rate(SA, k, c, sid_c):.2f}%", {"bold": True, "color": DARK}),
+                           (jtxt, {"color": G3})]))
+kpbox = textbox(f.s, 0.53, y2 + 0.02, 6.2, H_, [r for _, r in KP], size=10, name="Key points")
+IND = {0: (0.0, 0.0), 1: (0.28, 0.14), 2: (0.42, 0.0)}           # left margin, hanging indent (inches)
+for i_, ((lvl, _), para) in enumerate(zip(KP, kpbox.text_frame.paragraphs)):
+    pPr = para._p.get_or_add_pPr()
+    mar, hang = IND[lvl]
+    pPr.set("marL", str(int(Inches(mar)))); pPr.set("indent", str(-int(Inches(hang))))
+    para.space_before = Pt(6 if lvl == 0 and i_ else 1)
+    for tag in ("a:buFont", "a:buNone", "a:buChar"):             # bullets come after the spacing in the schema
+        for el in pPr.findall(qn(tag)): pPr.remove(el)
+    if lvl == 1:                                                 # real PowerPoint bullet on the hanging indent
+        etree.SubElement(pPr, qn("a:buFont")).set("typeface", "Arial")
+        etree.SubElement(pPr, qn("a:buChar")).set("char", "•")
+    else:
+        etree.SubElement(pPr, qn("a:buNone"))
 # general actions, derived from the kinds of action that worked
 acts_txt = " ".join((x["action"] or "").lower() for x in IMP_ALL if (x["line"], x["model"]) in GROUPS and x["verdict"].startswith("Effective"))
 pins = [w for w, key in (("power / Phone_ON", "power supply"), ("USB", "usb"), ("MIMO RF", "mimo")) if key in acts_txt]
