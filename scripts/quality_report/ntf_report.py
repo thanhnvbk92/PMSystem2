@@ -23,6 +23,7 @@ ap.add_argument("--groups", nargs="+", default=["Line 6-1=BMW ICON25 NAD", "Line
 ap.add_argument("--action", default="2026-11-10"); ap.add_argument("--before-days", type=int, default=28)
 ap.add_argument("--name", default="NAD FCT", help="report name, e.g. 'ICON25 Main FCT'")
 ap.add_argument("--trend-start", default=None, help="first month of the monthly trend (YYYY-MM); default: 4 months before the last month")
+ap.add_argument("--month-compare", action="store_true", help="every model: the month before --action vs the month from --action")
 ap.add_argument("--today", default=None); ap.add_argument("--out", default=None); ap.add_argument("--reports-dir", default=None)
 A = ap.parse_args()
 TODAY = dt.date.fromisoformat(A.today) if A.today else dt.date.today()
@@ -38,12 +39,14 @@ ITEMS = improvements.read_list(os.path.join(RD, "ImprovementList.xlsx"))
 ACTS = []                                                      # per group: action start (first action of that line + model)
 for l, m in GROUPS:
     ds = sorted(it["date"] for it in ITEMS if it["line"] == l and it["model"] == m)
-    ACTS.append(ds[0] if ds else dt.date.fromisoformat(A.action))
+    ACTS.append(ds[0] if ds and not A.month_compare else dt.date.fromisoformat(A.action))
+FIRST_ACT = [min((it["date"] for it in ITEMS if it["line"] == l and it["model"] == m), default=None) for l, m in GROUPS]
 NOACT = [not any(it["line"] == l and it["model"] == m for it in ITEMS) for l, m in GROUPS]   # no action yet: --action = period start
 # with an action: the --before-days days before it; without one: the whole month before --action (month vs month)
-BEF = [(((a - dt.timedelta(days=1)).replace(day=1)) if na else a - dt.timedelta(days=A.before_days), a) for a, na in zip(ACTS, NOACT)]
+MM = [na or A.month_compare for na in NOACT]                     # month vs month (no action yet, or asked for every model)
+BEF = [(((a - dt.timedelta(days=1)).replace(day=1)) if mm else a - dt.timedelta(days=A.before_days), a) for a, mm in zip(ACTS, MM)]
 AFT = [(a, TODAY) for a in ACTS]
-LB = [((b[0].strftime("%b"), a[0].strftime("%b")) if na else ("before", "after")) for b, a, na in zip(BEF, AFT, NOACT)]
+LB = [((b[0].strftime("%b"), a[0].strftime("%b")) if mm else ("before", "after")) for b, a, mm in zip(BEF, AFT, MM)]
 TSS = [a - dt.timedelta(weeks=10) - dt.timedelta(days=(a - dt.timedelta(weeks=10)).weekday()) for a in ACTS]   # weekly trend start
 _last = (TODAY - dt.timedelta(days=1)).replace(day=1)
 _m0 = dt.date.fromisoformat(A.trend_start + "-01") if A.trend_start else (_last - dt.timedelta(days=100)).replace(day=1)
@@ -200,9 +203,9 @@ for r in range(len(gt.rows)):
 
 # ---- 2. NAD FCT NTF RATE (form) ----
 f = Frame(S[2], f"{NAME.upper()} NTF RATE", "NTF = units ever NG / units tested (unit = one PCB at one station) · "
-          + ("models with an action: 28 days before vs after it" + (f"; without: {LB[NOACT.index(True)][0]} vs {LB[NOACT.index(True)][1]}" if any(NOACT) else "")
-             if not all(NOACT) else f"{LB[0][0]} vs {LB[0][1]} (no action in ImprovementList yet)") + " · monthly trend on the next page")
-yy = f.section("NTF rate – before vs after", y=1.2, unit="(Unit: %)")
+          + ("models with an action: 28 days before vs after it" + (f"; without: {LB[MM.index(True)][0]} vs {LB[MM.index(True)][1]}" if any(MM) else "")
+             if not all(MM) else f"{BEF[0][0]:%B} vs {AFT[0][0]:%B}") + " · monthly trend on the next page")
+yy = f.section(f"NTF rate – {LB[0][0]} vs {LB[0][1]}" if all(MM) else "NTF rate – before vs after", y=1.2, unit="(Unit: %)")
 cw = 3.92
 for k in range(len(GROUPS)):
     x = 0.53 + k * (cw + 0.24); b, a = SB[k], SA[k]
@@ -212,7 +215,7 @@ for k in range(len(GROUPS)):
     textbox(f.s, x + 0.25, yy + 0.32, cw - 0.5, 0.5, [[(pc_(b["ntf"]), {"color": G3, "size": 16}), (" → ", {"color": G3, "size": 16}),
                                                     (pc_(a["ntf"]), {"color": col, "size": 26, "bold": True})]])
     textbox(f.s, x + 0.25, yy + 0.8, cw - 0.5, 0.22, [[(f"{'▼' if v < 0 else '▲'} {abs(v):.2f}%", {"color": col, "bold": True}),
-                                                     (f"  {LB[k][1]} vs {LB[k][0]}" + (" · no action yet" if NOACT[k] else ""), {"color": G3})]], size=10.5)
+                                                     (f"  {LB[k][1]} vs {LB[k][0]}" + (" · no action yet" if NOACT[k] else (f" · actions from {dm(FIRST_ACT[k])}" if MM[k] else "")), {"color": G3})]], size=10.5)
 from improvements import _in_family
 from pca import codes_short
 def rate(S_, k, fam, sid=None):
@@ -324,7 +327,7 @@ DETAIL = [S[3], S[4], S[6], S[7], S[8], S[9]]
 for k, sl in enumerate(DETAIL[:len(GROUPS)]):
     line, model = GROUPS[k]
     ACT = ACTS[k]
-    f = Frame(sl, f"NTF Detail – {short(model)} · {line}", (f"{model} on {line} · {BEF[k][0]:%B} vs {AFT[k][0]:%B} · no action in ImprovementList yet" if NOACT[k] else
+    f = Frame(sl, f"NTF Detail – {short(model)} · {line}", (f"{model} on {line} · {BEF[k][0]:%B} vs {AFT[k][0]:%B}" + (" · no action in ImprovementList yet" if NOACT[k] else "") if MM[k] else
               f"{model} on {line} · before {PB(k)} vs after {PA(k)} (action {dm(ACT)}, {wk(ACT)})"))
     weeks = []; w = TSS[k]
     while w < TODAY:
@@ -338,12 +341,12 @@ for k, sl in enumerate(DETAIL[:len(GROUPS)]):
         for i_, (ws, we, _) in enumerate(weeks):
             if we > ACT:
                 pt = ch.plots[0].series[0].points[i_]; pt.format.fill.solid(); pt.format.fill.fore_color.rgb = rgb(GREEN)
-    textbox(f.s, 0.53, yy + 2.37, 6.0, 0.2, [f"grey = {BEF[k][0]:%B} · green = {AFT[k][0]:%B}" if NOACT[k] else f"grey = before · green = after {dm(ACT)}"], size=10, color=G3)
+    textbox(f.s, 0.53, yy + 2.37, 6.0, 0.2, [f"grey = {BEF[k][0]:%B} · green = {AFT[k][0]:%B}" if MM[k] else f"grey = before · green = after {dm(ACT)}"], size=10, color=G3)
     f.section("NTF by station", x=6.77, w=6.0, unit="(Unit: %)")
     if False:
         pass
     else:
-        srows = [["Station", f"Units {LB[k][0][:3].capitalize() if NOACT[k] else 'B'} / {LB[k][1][:3].capitalize() if NOACT[k] else 'A'}",
+        srows = [["Station", f"Units {LB[k][0][:3].capitalize() if MM[k] else 'B'} / {LB[k][1][:3].capitalize() if MM[k] else 'A'}",
                   f"NTF {LB[k][0]}", f"NTF {LB[k][1]}", "Δ"]]
         for sid in [s for s in SIDS if ST_LINE[s] == LINE_ID[line]]:
             b, a = stats(k, *BEF[k], sid), stats(k, *AFT[k], sid)
@@ -365,7 +368,7 @@ for k, sl in enumerate(DETAIL[:len(GROUPS)]):
     table(f.s, 0.53, y3, 6.0, irows, [2.85, 0.95, 0.75, 0.75, 0.7], row_h=0.3, size=10,
           cell_fmt=lambda i, j, v: ({"align": PP_ALIGN.LEFT, "bold": True} if j == 0 else {}) | ({"color": RED if v.startswith("+") and v != "+0.00" else GREEN} if j == 4 and i else {}),
           name=f"NTF items {k}")
-    f.section(f"Jigs with most NTF NG units ({AFT[k][0]:%B})" if NOACT[k] else "Jigs with most NTF NG units (after)", x=6.77, y=yy + 2.7, w=6.0, unit="(Unit: NG units)")
+    f.section(f"Jigs with most NTF NG units ({AFT[k][0]:%B})" if MM[k] else "Jigs with most NTF NG units (after)", x=6.77, y=yy + 2.7, w=6.0, unit="(Unit: NG units)")
     jj = sorted(a["jigs"].items(), key=lambda kv: -kv[1][1])[:5]
     jrows = [["Jig", "NG units", "Main NG step"]]
     for (sid, ch), (_, n) in jj:
