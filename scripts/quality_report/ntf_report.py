@@ -21,6 +21,7 @@ pca.MODE = "ntf"                                                # everything in 
 ap = argparse.ArgumentParser()
 ap.add_argument("--groups", nargs="+", default=["Line 6-1=BMW ICON25 NAD", "Line 6-1=BMW Wave High NAD", "Line 6-2=BMW Wave High NAD"])
 ap.add_argument("--action", default="2026-11-10"); ap.add_argument("--before-days", type=int, default=28)
+ap.add_argument("--name", default="NAD FCT", help="report name, e.g. 'ICON25 Main FCT'")
 ap.add_argument("--today", default=None); ap.add_argument("--out", default=None); ap.add_argument("--reports-dir", default=None)
 A = ap.parse_args()
 TODAY = dt.date.fromisoformat(A.today) if A.today else dt.date.today()
@@ -29,13 +30,15 @@ EXCL = set(cfg.get("excluded_error_codes", ["UNKNOWN", "UNKNOWN_DEFECT"]))
 NOT_A_TEST = cfg.get("not_a_test_regex") or "^$NONE"
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 RD = A.reports_dir or os.path.join(ROOT, "Reports")
-OUT = A.out or os.path.join(RD, f"NAD_FCT_NTF_Report_{TODAY - dt.timedelta(days=1):%Y-%m-%d}.pptx")
+NAME = A.name
+OUT = A.out or os.path.join(RD, f"{NAME.replace(' ', '_')}_NTF_Report_{TODAY - dt.timedelta(days=1):%Y-%m-%d}.pptx")
 GROUPS = sorted((tuple(g.split("=", 1)) for g in A.groups), key=lambda g: (g[1], g[0]))   # (line, model), by model then line
 ITEMS = improvements.read_list(os.path.join(RD, "ImprovementList.xlsx"))
 ACTS = []                                                      # per group: action start (first action of that line + model)
 for l, m in GROUPS:
     ds = sorted(it["date"] for it in ITEMS if it["line"] == l and it["model"] == m)
     ACTS.append(ds[0] if ds else dt.date.fromisoformat(A.action))
+NOACT = [not any(it["line"] == l and it["model"] == m for it in ITEMS) for l, m in GROUPS]   # no action yet: --action = period start
 BEF = [(a - dt.timedelta(days=A.before_days), a) for a in ACTS]; AFT = [(a, TODAY) for a in ACTS]
 TSS = [a - dt.timedelta(weeks=10) - dt.timedelta(days=(a - dt.timedelta(weeks=10)).weekday()) for a in ACTS]   # weekly trend start
 W0 = min(TSS + [b[0] for b in BEF])
@@ -176,7 +179,7 @@ def jname(sid, ch):
 
 # ---- 1. cover ----
 c = S[0]; strip_annotations(c)
-set_runs(by_name(c, "Title 1"), ["NAD FCT NTF Report", " · ".join(dict.fromkeys(short(m) for _, m in GROUPS))])
+set_runs(by_name(c, "Title 1"), [f"{NAME} NTF Report", " · ".join(dict.fromkeys(short(m) for _, m in GROUPS))])
 sub = by_name(c, "내용 개체 틀 2")
 set_runs(sub, [" · ".join(f"{gname(k)} from {dm(ACTS[k])}" for k in range(len(GROUPS))) + " · PMSystem2 data"]); sub.width = Inches(11)
 gt = by_name(c, "Group 46").table
@@ -186,7 +189,8 @@ for r in range(len(gt.rows)):
         for extra in runs[1:]: extra._r.getparent().remove(extra._r)
 
 # ---- 2. NAD FCT NTF RATE (form) ----
-f = Frame(S[2], "NAD FCT NTF RATE", "NTF = units that were NG at least once / units tested (unit = one PCB at one station) · before / after per model and line from the first action in ImprovementList")
+f = Frame(S[2], f"{NAME.upper()} NTF RATE", "NTF = units that were NG at least once / units tested (unit = one PCB at one station) · "
+          + (f"{PB(0)} vs {PA(0)} (no action in ImprovementList yet)" if all(NOACT) else "before / after per model and line from the first action in ImprovementList"))
 yy = f.section("NTF rate – before vs after", y=1.2, unit="(Unit: %)")
 cw = 3.92
 for k in range(len(GROUPS)):
@@ -233,7 +237,7 @@ for k, (line, model) in enumerate(GROUPS):
 assert len(items) == len(acts)
 # ---- below the cards: left = what was done on each line and which NG step it improved, right = general periodic actions ----
 TY2 = yy + 1.32
-y2 = f.section("Key points – actions done and NG steps improved", y=TY2, w=6.2)
+y2 = f.section("Key points – top NG steps" if all(NOACT) else "Key points – actions done and NG steps improved", y=TY2, w=6.2)
 f.section("Actions to keep NTF low", x=6.93, y=TY2, w=5.84, unit="(PIC = role)")
 H_ = 6.8 - y2
 pts = []
@@ -248,6 +252,14 @@ for k, (line, model) in enumerate(GROUPS):
     for (stn, code), d in done.items():
         pts.append([("• ", {}), (" + ".join(d["acts"]), {}), (f" → {codes_short(code)} ({stn}) ", {"bold": True}),
                     (f"{d['rb']:.2f}% → {d['ra']:.2f}%", {"bold": True, "color": GREEN if d["ra"] < d["rb"] else RED})])
+    if not imp:                                                 # no action yet: the NG steps to work on
+        for c, n in sorted(SA[k]["items"].items(), key=lambda kv: -kv[1])[:3]:
+            sid_c = max(SA[k]["item_st"][c].items(), key=lambda kv: kv[1])[0]
+            rb_c, ra_c = rate(SB, k, c, sid_c), rate(SA, k, c, sid_c)
+            jj = sorted(SA[k]["item_jig"][c].items(), key=lambda kv: -kv[1])
+            jtxt = f", {jj[0][1] * 100 // n}% on {jname(*jj[0][0]).split(' (')[0]}" if jj and jj[0][1] * 100 >= 40 * n else ", several jigs"
+            pts.append([("• ", {}), (f"{c} ({STN[sid_c]}) ", {"bold": True}),
+                        (f"{rb_c:.2f}% → {ra_c:.2f}%", {"bold": True, "color": GREEN if ra_c < rb_c else RED}), (jtxt, {})])
     pts.append([(" ", {"size": 4})])
 textbox(f.s, 0.53, y2 + 0.02, 6.2, H_, pts[:-1], size=10, space_after=2, name="Key points")
 # general actions, derived from the kinds of action that worked
@@ -282,7 +294,7 @@ DETAIL = [S[3], S[4], S[6], S[7], S[8], S[9]]
 for k, sl in enumerate(DETAIL[:len(GROUPS)]):
     line, model = GROUPS[k]
     ACT = ACTS[k]
-    f = Frame(sl, f"NTF Detail – {short(model)} · {line}", f"{model} on {line} · before {PB(k)} vs after {PA(k)} (action {dm(ACT)}, {wk(ACT)})")
+    f = Frame(sl, f"NTF Detail – {short(model)} · {line}", f"{model} on {line} · before {PB(k)} vs after {PA(k)} ({'period start' if NOACT[k] else 'action'} {dm(ACT)}, {wk(ACT)})")
     weeks = []; w = TSS[k]
     while w < TODAY:
         e = min(w + dt.timedelta(days=7), TODAY); st_ = stats(k, w, e)
@@ -295,8 +307,7 @@ for k, sl in enumerate(DETAIL[:len(GROUPS)]):
         for i_, (ws, we, _) in enumerate(weeks):
             if we > ACT:
                 pt = ch.plots[0].series[0].points[i_]; pt.format.fill.solid(); pt.format.fill.fore_color.rgb = rgb(GREEN)
-    textbox(f.s, 0.53, yy + 2.37, 6.0, 0.2, [f"grey = before · green = week with / after {dm(ACT)} · units per week: " +
-                                            ", ".join(f"{wk(w_)} {num(s_['pairs'])}" for w_, _, s_ in weeks[-4:])], size=7.5, color=G3)
+    textbox(f.s, 0.53, yy + 2.37, 6.0, 0.2, [f"grey = before · green = after {dm(ACT)}"], size=10, color=G3)
     f.section("NTF by station", x=6.77, w=6.0, unit="(Unit: %)")
     srows = [["Station", "Units B / A", "NTF before", "NTF after", "Δ"]]
     for sid in [s for s in SIDS if ST_LINE[s] == LINE_ID[line]]:
@@ -310,33 +321,35 @@ for k, sl in enumerate(DETAIL[:len(GROUPS)]):
     y3 = f.section("Top NTF NG items – before vs after", y=yy + 2.7, w=6.0, unit="(Unit: % of units)")
     b, a = SB[k], SA[k]
     codes = sorted(set(b["items"]) | set(a["items"]), key=lambda c_: -max(b["items"].get(c_, 0) / max(b["pairs"], 1), a["items"].get(c_, 0) / max(a["pairs"], 1)))[:6]
-    irows = [["NG step", "Before", "After", "Δ"]]
-    for c_ in codes:
-        rb_ = b["items"].get(c_, 0) * 100.0 / max(b["pairs"], 1); ra_ = a["items"].get(c_, 0) * 100.0 / max(a["pairs"], 1)
-        irows.append([c_, f"{rb_:.2f}", f"{ra_:.2f}", f"{ra_ - rb_:+.2f}"])
-    table(f.s, 0.53, y3, 6.0, irows, [3.3, 0.9, 0.9, 0.9], row_h=0.26, size=8,
-          cell_fmt=lambda i, j, v: ({"align": PP_ALIGN.LEFT, "bold": True} if j == 0 else {}) | ({"color": RED if v.startswith("+") and v != "+0.00" else GREEN} if j == 3 and i else {}),
+    irows = [["NG step", "Station", "Before", "After", "Δ"]]
+    for c_ in codes[:5]:                                         # NTF of the NG step at its main station (as on page 2)
+        src = a["item_st"].get(c_) or b["item_st"].get(c_)
+        sid_c = max(src.items(), key=lambda kv: kv[1])[0]
+        rb_, ra_ = rate(SB, k, c_, sid_c), rate(SA, k, c_, sid_c)
+        irows.append([c_, STN[sid_c], f"{rb_:.2f}", f"{ra_:.2f}", f"{ra_ - rb_:+.2f}"])
+    table(f.s, 0.53, y3, 6.0, irows, [2.85, 0.95, 0.75, 0.75, 0.7], row_h=0.3, size=10,
+          cell_fmt=lambda i, j, v: ({"align": PP_ALIGN.LEFT, "bold": True} if j == 0 else {}) | ({"color": RED if v.startswith("+") and v != "+0.00" else GREEN} if j == 4 and i else {}),
           name=f"NTF items {k}")
     f.section("Jigs with most NTF NG units (after)", x=6.77, y=yy + 2.7, w=6.0, unit="(Unit: NG units)")
-    jj = sorted(a["jigs"].items(), key=lambda kv: -kv[1][1])[:6]
-    jrows = [["Jig", "NG units after", "Share", "Main NG step"]]
+    jj = sorted(a["jigs"].items(), key=lambda kv: -kv[1][1])[:5]
+    jrows = [["Jig", "NG units", "Main NG step"]]
     for (sid, ch), (_, n) in jj:
         main = max(((c_, d_.get((sid, ch), 0)) for c_, d_ in a["item_jig"].items()), key=lambda kv: kv[1], default=("–", 0))
-        jrows.append([jname(sid, ch), num(n), f"{n * 100 // max(a['ng'], 1)}%", f"{main[0]} ({main[1]})" if main[1] else "–"])
-    table(f.s, 6.77, y3, 6.0, jrows, [2.2, 1.0, 0.7, 2.1], row_h=0.26, size=8,
-          cell_fmt=lambda i, j, v: {"align": PP_ALIGN.LEFT} if j in (0, 3) else None, name=f"NTF jigs {k}")
+        jrows.append([jname(sid, ch), num(n), f"{main[0]} ({main[1]})" if main[1] else "–"])
+    table(f.s, 6.77, y3, 6.0, jrows, [2.55, 0.8, 2.65], row_h=0.3, size=10,
+          cell_fmt=lambda i, j, v: {"align": PP_ALIGN.LEFT} if j in (0, 2) else None, name=f"NTF jigs {k}")
 
 # ---- verification: one 'Verify Corrective Action' page per action of these models and lines (numbers as in the monthly report) ----
 ALL_G = sorted(((n_, x) for n_, x in enumerate(IMP_ALL, 1) if (x["line"], x["model"]) in GROUPS),
                key=lambda t: (t[1]["model"], t[1]["line"], t[1]["date"], t[0]))
-verification_summary(S[11], ALL_G, f"{len(ALL_G)} improvements of these models and lines (ImprovementList.xlsx) · numbers as in the monthly report")
+if ALL_G: verification_summary(S[11], ALL_G, f"{len(ALL_G)} improvements of these models and lines (ImprovementList.xlsx) · numbers as in the monthly report")
 PCA_SLOTS = S[12:36]
 PCA = [(n_, x) for n_, x in enumerate(IMP_ALL, 1) if (x["line"], x["model"]) in GROUPS and x["verdict"] != "Insufficient data"][:len(PCA_SLOTS)]
 PCA.sort(key=lambda t: (t[1]["model"], t[1]["line"], t[1]["date"], t[0]))
 for sl, (n_, x) in zip(PCA_SLOTS, PCA): pca_page(sl, n_, x)
 
 # ---- future FCT improvement plan (each action backed by a finding of this report) ----
-fp = Frame(S[38], "Future FCT Improvement Plan", "Actions to keep NTF low on NAD FCT · reasons taken from this report · PIC to be assigned")
+fp = Frame(S[38], "Future FCT Improvement Plan", f"Actions to keep NTF low on {NAME} · reasons taken from this report · PIC to be assigned")
 def nums(lst): return ", ".join(f"#{n_}" for n_ in lst)
 pin = [(n_, x) for n_, x in ALL_G if re.search(r"\bpins?\b|\bpads?\b", x["action"] or "", re.I)]
 eff_pin = [n_ for n_, x in pin if x["verdict"].startswith("Effective")]
@@ -353,7 +366,7 @@ eff = [n_ for n_, x in ALL_G if x["verdict"].startswith("Effective")]
 others = sorted({l for l in ["Line 6-1", "Line 6-2"]} - set())
 plan = [
     ("Jig maintenance", "Clean pins and pads of every FID / RF jig weekly; replace pogo pins by test count (count per jig from PMSystem2); keep a PM record per jig",
-     f"Pin / pad actions worked: {len(eff_pin)} of {len(pin)} Effective ({nums(eff_pin)})", "Weekly"),
+     f"Pin / pad actions worked: {len(eff_pin)} of {len(pin)} Effective ({nums(eff_pin)})" if pin else "Prevent contact problems before they appear", "Weekly"),
     ("Jig monitoring", "Daily PMSystem2 check: one jig with ≥ 40% of the NTF NG units of its station → stop and check that jig",
      ("NG concentrated on one jig: " + ", ".join(inc_jigs)) if inc_jigs else "NTF NG concentrated on single jigs", "Daily"),
     ("Start-of-shift check", "Run a golden sample (1 OK + 1 NG) on every FCT jig at shift start and after any pin change",
@@ -362,10 +375,10 @@ plan = [
      f"Rises together with a new job file ({nums(newjob)})" if newjob else "New job files change the NG pattern", "Each release"),
     ("Program / limits", "Review limits and program with LGE for NG steps that increased without an action",
      "Increased: " + ", ".join(f"{it[2]} ({short(GROUPS[it[0]][1])} {it[0] is not None and GROUPS[it[0]][0]})" for it, _ in inc), "Once, then monthly"),
-    ("Horizontal deployment", "Apply the Effective fixes (pin / pad replacement and cleaning) to the same stations of the other NAD lines and models",
-     f"{len(eff)} of {len(ALL_G)} actions Effective ({nums(eff)})", "Once"),
+    ("Horizontal deployment", "Apply the Effective fixes (pin / pad replacement and cleaning) to the same stations of the other lines and models",
+     f"{len(eff)} of {len(ALL_G)} actions Effective ({nums(eff)})" if ALL_G else "Pin / pad fixes worked on the NAD lines (see the NAD NTF report)", "Once"),
     ("Verification", "Every action into ImprovementList with its date; verify after 1 and 4 weeks in this report; review NTF by jig weekly",
-     f"Less than 4 weeks of data: {nums(early)}" if early else "All actions have 4 weeks of data", "Weekly"),
+     (f"Less than 4 weeks of data: {nums(early)}" if early else "All actions have 4 weeks of data") if ALL_G else "No action in ImprovementList yet for these models", "Weekly"),
 ]
 nxt_ = TODAY + dt.timedelta(days=(4 - TODAY.weekday()) % 7 + 7)
 yp = fp.section("Improvement actions", unit="(Due dates spread over the next month)")
@@ -443,7 +456,7 @@ if PAIR:
 
 # ---- end, drop unused, page numbers ----
 strip_annotations(S[39])
-keep = {id(S[0]), id(S[2]), id(S[11]), id(S[38]), id(S[39])} | ({id(PAIR_SLIDE)} if PAIR_SLIDE else set()) | {id(s) for s in DETAIL[:len(GROUPS)]} | {id(s) for s in PCA_SLOTS[:len(PCA)]}
+keep = {id(S[0]), id(S[2]), id(S[38]), id(S[39])} | ({id(S[11])} if ALL_G else set()) | ({id(PAIR_SLIDE)} if PAIR_SLIDE else set()) | {id(s) for s in DETAIL[:len(GROUPS)]} | {id(s) for s in PCA_SLOTS[:len(PCA)]}
 lst = prs.slides._sldIdLst
 for sl in S:
     if id(sl) in keep: continue
@@ -458,6 +471,21 @@ for idx, sl in enumerate(list(prs.slides), 1):
     for sh in sl.shapes:
         if sh.name.startswith("슬라이드 번호") and sh.has_text_frame and not sh._element.findall(".//" + qn("a:fld")) and sh.text_frame.paragraphs[0].runs:
             set_runs(sh, [str(idx)])
+for sl in list(prs.slides)[1:]:                                  # readable on screen: nothing below 10 pt (cover table excluded)
+    for sh in sl.shapes:
+        tfs = [sh.text_frame] if sh.has_text_frame else []
+        if getattr(sh, "has_table", False) and sh.has_table: tfs = [c.text_frame for r in sh.table.rows for c in r.cells]
+        for tf in tfs:
+            for pp in tf.paragraphs:
+                for r in pp.runs:
+                    if r.font.size is not None and 4 < r.font.size.pt < 10: r.font.size = Pt(10)
+        if getattr(sh, "has_chart", False) and sh.has_chart:
+            ch = sh.chart; ch.font.size = Pt(10)
+            for pl in ch.plots:
+                for se in pl.series:
+                    try: se.data_labels.font.size = Pt(10)
+                    except Exception: pass
+            if ch.has_legend: ch.legend.font.size = Pt(10)
 tmp = OUT + ".part"; prs.save(tmp); os.replace(tmp, OUT)
 print("saved", OUT)
 for k in range(len(GROUPS)): print(gname(k), "before", SB[k]["ng"], SB[k]["pairs"], pc_(SB[k]["ntf"]), "after", SA[k]["ng"], SA[k]["pairs"], pc_(SA[k]["ntf"]))
