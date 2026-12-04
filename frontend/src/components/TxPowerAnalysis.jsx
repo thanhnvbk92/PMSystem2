@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { Radio, RefreshCw, Filter, AlertTriangle, Activity } from 'lucide-react';
 import { ProductionApi } from '../services/api';
 
@@ -117,11 +117,22 @@ export default function TxPowerAnalysis({ lines = [], stations = [] }) {
     } finally { setLoading(false); }
   }, [lineId, stationId, preset]);
 
-  useEffect(() => { load(); }, [load]);
+  // No auto-load: there can be ~100 bands over millions of measurements, so the query is only run
+  // when the user asks (pressing Xem), and the scope is theirs to choose.
 
-  const bands = data?.bands || [];
-  const totalOos = bands.reduce((s, b) => s + b.channels.reduce((t, c) => t + c.outOfSpec, 0), 0);
-  const worst = bands.filter(b => b.cpk != null).sort((a, b) => a.cpk - b.cpk)[0];
+  const allBands = useMemo(() => data?.bands || [], [data]);
+  const techOptions = useMemo(() => [...new Set(allBands.map(b => b.tech).filter(Boolean))].sort(), [allBands]);
+  const [tech, setTech] = useState('');
+  const [sort, setSort] = useState('worst'); // worst Cpk first | most samples
+  const bands = useMemo(() => {
+    let list = tech ? allBands.filter(b => b.tech === tech) : allBands;
+    list = [...list];
+    if (sort === 'worst') list.sort((a, b) => (a.cpk ?? 99) - (b.cpk ?? 99));
+    else list.sort((a, b) => b.count - a.count);
+    return list;
+  }, [allBands, tech, sort]);
+  const totalOos = allBands.reduce((s, b) => s + b.channels.reduce((t, c) => t + c.outOfSpec, 0), 0);
+  const worst = allBands.filter(b => b.cpk != null).sort((a, b) => a.cpk - b.cpk)[0];
   const select = 'bg-slate-50/80 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-fuchsia-500';
 
   return (
@@ -139,9 +150,22 @@ export default function TxPowerAnalysis({ lines = [], stations = [] }) {
         <select value={preset} onChange={e => setPreset(e.target.value)} className={select}>
           {PRESETS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
         </select>
-        <button onClick={load} className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-xs font-semibold flex items-center gap-1.5">
-          <RefreshCw className={`w-3.5 h-3.5 text-fuchsia-700 ${loading ? 'animate-spin' : ''}`} /> Tải lại
+        <button onClick={load} disabled={loading} className="px-3 py-2 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-700 disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1.5">
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> {loading ? 'Đang tải…' : 'Xem dữ liệu'}
         </button>
+        {data && (
+          <>
+            <span className="w-px h-5 bg-slate-200" />
+            <select value={tech} onChange={e => setTech(e.target.value)} className={select} title="Lọc theo công nghệ">
+              <option value="">Mọi công nghệ ({allBands.length} band)</option>
+              {techOptions.map(t => <option key={t} value={t}>{t}</option>)}
+            </select>
+            <select value={sort} onChange={e => setSort(e.target.value)} className={select} title="Sắp xếp band">
+              <option value="worst">Cpk kém nhất trước</option>
+              <option value="count">Nhiều mẫu nhất trước</option>
+            </select>
+          </>
+        )}
         {durationMs != null && <span className="text-[10px] font-mono text-slate-400">{(durationMs / 1000).toFixed(2)}s</span>}
         <span className="ml-auto text-[11px] text-slate-500">Mỗi dòng = một channel (jig): ● trung bình, hộp = ±σ, vạch mảnh = P5–P95, vạch đỏ = spec. Màu theo Cpk.</span>
       </div>
@@ -155,7 +179,7 @@ export default function TxPowerAnalysis({ lines = [], stations = [] }) {
 
       {!error && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <Kpi icon={Radio} label="Số band" value={loading && !data ? '…' : bands.length} tone="bg-fuchsia-100 text-fuchsia-700" />
+          <Kpi icon={Radio} label="Số band" value={loading && !data ? '…' : (tech ? `${bands.length}/${allBands.length}` : bands.length)} tone="bg-fuchsia-100 text-fuchsia-700" />
           <Kpi icon={Activity} label="Tổng mẫu đo" value={(data?.totalValues || 0).toLocaleString()} tone="bg-slate-100 text-slate-700" />
           <Kpi icon={AlertTriangle} label="Mẫu ngoài spec" value={totalOos.toLocaleString()} tone={totalOos ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'} />
           <Kpi icon={Radio} label="Band Cpk thấp nhất" value={worst ? `${worst.band} (${fmt(worst.cpk)})` : '—'} tone="bg-amber-100 text-amber-700" small />
@@ -163,7 +187,9 @@ export default function TxPowerAnalysis({ lines = [], stations = [] }) {
       )}
 
       {loading && !data ? (
-        <div className="py-16 text-center text-slate-500 text-sm">Đang tính độ phân tán TxPower theo channel…</div>
+        <div className="py-16 text-center text-slate-500 text-sm">Đang tính độ phân tán TxPower theo channel… (có thể mất tới 1–2 phút cho phạm vi rộng nếu chưa tạo index)</div>
+      ) : !data && !error ? (
+        <div className="py-16 text-center text-slate-500 text-sm">Chọn dây chuyền / trạm / thời gian rồi bấm <b>Xem dữ liệu</b>.<br />Phạm vi càng hẹp, kết quả càng nhanh.</div>
       ) : bands.length === 0 && !error ? (
         <div className="py-16 text-center text-slate-500 text-sm">Không có dữ liệu đo TxPower trong phạm vi đã chọn.</div>
       ) : (

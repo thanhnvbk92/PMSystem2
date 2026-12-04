@@ -42,7 +42,7 @@ public sealed class TxPowerAnalysisService
     /// <summary>Optional speed-up index; the user runs it once (CONCURRENTLY) when convenient.</summary>
     public const string IndexSql =
         "CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_test_steps_txpower ON test_steps (pcb_result_id) " +
-        "INCLUDE (step_name, step_type, value, spec_min, spec_max) WHERE step_name ~* 'tx[ _]?power'";
+        "INCLUDE (step_name, step_type, value, spec_min, spec_max) WHERE step_name ~* 'tx[ _]?(power|pwr)'";
 
     // Values this low are a "not measured" sentinel (e.g. -999), not a real reading.
     private const double ValueFloor = -900;
@@ -52,7 +52,7 @@ public sealed class TxPowerAnalysisService
     {
         var from = startDate ?? DateTime.Now.AddHours(-8);
         var to = endDate ?? DateTime.Now;
-        var cacheKey = $"txpower2:{lineId}:{stationId}:{channelId}:{from.Ticks}:{to.Ticks}";
+        var cacheKey = $"txpower3:{lineId}:{stationId}:{channelId}:{from.Ticks}:{to.Ticks}";
         if (_cache.TryGetValue<TxPowerDispersionDto>(cacheKey, out var cached) && cached != null) return cached;
 
         int[]? stationIds = stationId.HasValue
@@ -88,7 +88,7 @@ public sealed class TxPowerAnalysisService
                            NULLIF(t.spec_min, '')::double precision AS smin,
                            NULLIF(t.spec_max, '')::double precision AS smax
                     FROM test_steps t JOIN scope s ON s.id = t.pcb_result_id
-                    WHERE t.step_name ~* 'tx[ _]?power'
+                    WHERE t.step_name ~* 'tx[ _]?(power|pwr)'
                       AND t.value ~ '^-?[0-9]+(\.[0-9]+)?$'
                       AND t.value::double precision > {ValueFloor.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
                 make.Parameters.Add(new NpgsqlParameter("from", NpgsqlTypes.NpgsqlDbType.TimestampTz) { Value = NormalizeToUtcMarker(from) });
@@ -190,10 +190,13 @@ public sealed class TxPowerAnalysisService
         return Math.Round(Math.Min((hi - b.Mean) / (3 * b.Std), (b.Mean - lo) / (3 * b.Std)), 2);
     }
 
+    /// <summary>A short band name: "LTE_MaxPower_Band7_AvgTxPwr" -> "LTE Band7", "GSM900 TX POWER" -> "GSM900".</summary>
     private static string BandLabel(string stepName)
     {
-        var s = System.Text.RegularExpressions.Regex.Replace(stepName, @"(?i)[ _]?tx[ _]?power", "");
-        s = s.Replace("_FTM_TxPower", "").Replace("MaxPower_", "").Replace("_", " ").Trim();
+        var re = System.Text.RegularExpressions.RegexOptions.IgnoreCase;
+        var s = System.Text.RegularExpressions.Regex.Replace(stepName, @"(avg|measured)?[ _]?tx[ _]?(power|pwr)", " ", re);
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"maxpower|connected[ _]?v2|connected|ftm|_v2", " ", re);
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"[ _]+", " ").Trim();
         return string.IsNullOrWhiteSpace(s) ? stepName : s;
     }
 
