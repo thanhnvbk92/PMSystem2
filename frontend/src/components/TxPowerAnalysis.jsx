@@ -136,6 +136,14 @@ export default function TxPowerAnalysis({ lines = [], stations = [] }) {
   }, [allBands, tech, sort]);
   const totalOos = allBands.reduce((s, b) => s + b.channels.reduce((t, c) => t + c.outOfSpec, 0), 0);
   const worst = allBands.filter(b => b.cpk != null).sort((a, b) => a.cpk - b.cpk)[0];
+  // Top 5 worst channels (lowest Cpk) across the bands in view, needing enough samples to be meaningful.
+  const worstChannels = useMemo(() => {
+    const rows = [];
+    for (const b of bands) for (const c of b.channels) {
+      if (c.cpk != null && c.count >= 5) rows.push({ ...c, bandLabel: b.band, bandTech: b.tech });
+    }
+    return rows.sort((a, b) => a.cpk - b.cpk).slice(0, 5);
+  }, [bands]);
   const select = 'bg-slate-50/80 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-fuchsia-500';
 
   return (
@@ -186,6 +194,39 @@ export default function TxPowerAnalysis({ lines = [], stations = [] }) {
           <Kpi icon={Activity} label="Tổng mẫu đo" value={(data?.totalValues || 0).toLocaleString()} tone="bg-slate-100 text-slate-700" />
           <Kpi icon={AlertTriangle} label="Mẫu ngoài spec" value={totalOos.toLocaleString()} tone={totalOos ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'} />
           <Kpi icon={Radio} label="Band Cpk thấp nhất" value={worst ? `${worst.band} (${fmt(worst.cpk)})` : '—'} tone="bg-amber-100 text-amber-700" small />
+        </div>
+      )}
+
+      {!error && worstChannels.length > 0 && (
+        <div className="glass-panel border border-rose-200 p-4">
+          <div className="flex items-center gap-2 mb-3">
+            <AlertTriangle className="w-4 h-4 text-rose-600" />
+            <span className="text-sm font-bold text-slate-900 font-display">Top 5 channel phân tán nhất</span>
+            <span className="text-[11px] text-slate-500">Cpk thấp nhất (≥5 mẫu){tech ? ` · ${tech}` : ''}</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+            {worstChannels.map((c, i) => {
+              const tone = cpkTone(c.cpk);
+              return (
+                <div key={`${c.bandLabel}-${c.channelId}`} className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold text-slate-400">#{i + 1}</span>
+                    <span className={`text-lg font-black font-mono ${tone.text}`}>{fmt(c.cpk)}</span>
+                  </div>
+                  <div className="mt-1 text-xs font-bold text-slate-900 truncate" title={c.bandLabel}>{c.bandLabel}
+                    {c.bandTech && <span className="ml-1 text-[9px] font-semibold text-slate-500">{c.bandTech}</span>}
+                  </div>
+                  <div className="text-[11px] text-slate-600 truncate" title={`${c.line || ''} ${c.station || ''} ${c.channelName}`}>
+                    {[c.line, c.station, c.channelName].filter(Boolean).join(' · ')}
+                  </div>
+                  <div className="mt-1 flex items-center gap-2 text-[10px] font-mono text-slate-500">
+                    <span>σ {fmt(c.std, 3)}</span><span>x̄ {fmt(c.mean)}</span><span>{c.count} mẫu</span>
+                    {c.outOfSpec > 0 && <span className="text-rose-600 font-bold">{c.outOfSpec} ngoài spec</span>}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
