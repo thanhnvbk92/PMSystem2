@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useCallback } from 'react';
-import { Radio, RefreshCw, Filter, AlertTriangle, Activity } from 'lucide-react';
+import { Radio, RefreshCw, Filter, AlertTriangle, Activity, Layers } from 'lucide-react';
 import { ProductionApi } from '../services/api';
 
 // The production API uses the factory clock with a UTC marker, like the dashboard.
@@ -24,70 +24,67 @@ const cpkTone = (cpk) => cpk == null ? { text: 'text-slate-400', bg: '#cbd5e1' }
   : cpk >= 1.0 ? { text: 'text-amber-700', bg: '#f59e0b' }
   : { text: 'text-rose-700', bg: '#f43f5e' };
 
-/** Per-channel spread chart for one band: each row a jig; whisker P5–P95, box mean±σ, dot mean, spec lines. */
-function BandCard({ band }) {
-  const specMin = band.specMin, specMax = band.specMax;
-  // X domain covers the spec window and the actual data, with a little padding.
-  const vals = [band.min, band.max, ...(specMin != null ? [specMin] : []), ...(specMax != null ? [specMax] : [])];
+// X domain of one spread track: covers the spec window and the data, with a little padding.
+function domainOf(min, max, specMin, specMax) {
+  const vals = [min, max];
+  if (specMin != null) vals.push(specMin);
+  if (specMax != null) vals.push(specMax);
   let lo = Math.min(...vals), hi = Math.max(...vals);
-  if (hi <= lo) hi = lo + 1;
+  if (!(hi > lo)) hi = lo + 1;
   const pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
-  const pos = (v) => `${((v - lo) / (hi - lo)) * 100}%`;
-  const channels = band.channels || [];
-  const worstCpk = channels.reduce((m, c) => (c.cpk != null && (m == null || c.cpk < m) ? c.cpk : m), null);
+  return { lo, hi, pos: (v) => `${((v - lo) / (hi - lo)) * 100}%` };
+}
 
+/** One jig's spread on a track: whisker P5–P95, box mean±σ, dot mean, red spec lines; coloured by Cpk. */
+function SpreadRow({ c, specMin, specMax, pos, label }) {
+  const tone = cpkTone(c.cpk);
+  return (
+    <div className="flex items-center gap-2 text-[11px]"
+      title={`n=${c.count}  mean=${fmt(c.mean)}  σ=${fmt(c.std, 3)}  P5–P95 ${fmt(c.p5, 2)}–${fmt(c.p95, 2)}  Cpk=${fmt(c.cpk)}  ${c.outOfSpec} ngoài spec`}>
+      {label}
+      <div className="relative flex-1 h-4">
+        {specMin != null && <div className="absolute top-0 bottom-0 w-px bg-rose-400" style={{ left: pos(specMin) }} />}
+        {specMax != null && <div className="absolute top-0 bottom-0 w-px bg-rose-400" style={{ left: pos(specMax) }} />}
+        <div className="absolute top-1/2 h-px bg-slate-300" style={{ left: pos(c.p5), width: `calc(${pos(c.p95)} - ${pos(c.p5)})` }} />
+        <div className="absolute top-1/2 -translate-y-1/2 h-2 rounded-sm opacity-60"
+          style={{ left: pos(c.mean - c.std), width: `calc(${pos(c.mean + c.std)} - ${pos(c.mean - c.std)})`, background: tone.bg }} />
+        <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 h-2 w-2 rounded-full ring-1 ring-white" style={{ left: pos(c.mean), background: tone.bg }} />
+      </div>
+      <span className={`w-10 shrink-0 text-right font-mono font-bold ${tone.text}`}>{c.cpk == null ? '—' : fmt(c.cpk)}</span>
+      <span className="w-10 shrink-0 text-right font-mono text-slate-400">{c.count}</span>
+    </div>
+  );
+}
+
+/** One band (within a model group): header + a spread row per channel on a shared scale. */
+function BandCard({ band }) {
+  const { lo, hi, pos } = domainOf(band.min, band.max, band.specMin, band.specMax);
+  const channels = band.channels || [];
   return (
     <div className="glass-panel border border-slate-200 p-4 space-y-3">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="truncate text-sm font-bold text-slate-900 font-display" title={band.stepName}>{band.band}</span>
-            {band.tech && <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">{band.tech}</span>}
-          </div>
-          <div className="text-[11px] text-slate-500">{band.count.toLocaleString()} mẫu · {channels.length} channel · spec {fmt(specMin)}–{fmt(specMax)} dBm</div>
-        </div>
-        <div className="shrink-0 text-right">
-          <div className={`text-base font-black font-mono ${cpkTone(band.cpk).text}`}>{band.cpk == null ? '—' : `Cpk ${fmt(band.cpk)}`}</div>
-          <div className="text-[11px] text-slate-500">chung · thấp nhất {worstCpk == null ? '—' : fmt(worstCpk)}</div>
-        </div>
+      <div className="flex items-center gap-2 min-w-0">
+        <span className="truncate text-sm font-bold text-slate-900 font-display" title={band.stepName}>{band.band}</span>
+        {band.tech && <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">{band.tech}</span>}
+        <span className="ml-auto shrink-0 text-[11px] text-slate-500">{channels.length} ch · {band.count.toLocaleString()} mẫu · spec {fmt(band.specMin)}–{fmt(band.specMax)}</span>
       </div>
 
-      {/* Scale: spec min .. spec max with the mean markers of the channels. */}
       <div className="relative h-4 text-[9px] text-slate-400 font-mono">
         <span className="absolute left-0">{fmt(lo, 1)}</span>
-        {specMin != null && <span className="absolute -translate-x-1/2 text-rose-600" style={{ left: pos(specMin) }}>{fmt(specMin, 1)}</span>}
-        {specMax != null && <span className="absolute -translate-x-1/2 text-rose-600" style={{ left: pos(specMax) }}>{fmt(specMax, 1)}</span>}
+        {band.specMin != null && <span className="absolute -translate-x-1/2 text-rose-600" style={{ left: pos(band.specMin) }}>{fmt(band.specMin, 1)}</span>}
+        {band.specMax != null && <span className="absolute -translate-x-1/2 text-rose-600" style={{ left: pos(band.specMax) }}>{fmt(band.specMax, 1)}</span>}
         <span className="absolute right-0">{fmt(hi, 1)}</span>
       </div>
 
       <div className="space-y-1 max-h-72 overflow-y-auto pr-1">
-        {channels.map((c) => {
-          const tone = cpkTone(c.cpk);
-          return (
-            <div key={c.channelId} className="flex items-center gap-2 text-[11px]"
-              title={`${c.channelName}${c.station ? ` · ${c.station}` : ''}${c.line ? ` · ${c.line}` : ''}\n`
-                + `n=${c.count}  mean=${fmt(c.mean)}  σ=${fmt(c.std, 3)}  P5–P95 ${fmt(c.p5, 2)}–${fmt(c.p95, 2)}  Cpk=${fmt(c.cpk)}  ${c.outOfSpec} ngoài spec`}>
+        {channels.map((c) => (
+          <SpreadRow key={c.channelId} c={c} specMin={band.specMin} specMax={band.specMax} pos={pos}
+            label={(
               <span className="w-44 shrink-0 truncate font-medium text-slate-700">
                 {(c.line || c.station) && <span className="text-slate-400">{[c.line, c.station].filter(Boolean).join(' · ')} · </span>}
                 {c.channelName}
               </span>
-              <div className="relative flex-1 h-4">
-                {/* spec limits */}
-                {specMin != null && <div className="absolute top-0 bottom-0 w-px bg-rose-400" style={{ left: pos(specMin) }} />}
-                {specMax != null && <div className="absolute top-0 bottom-0 w-px bg-rose-400" style={{ left: pos(specMax) }} />}
-                {/* whisker P5–P95 */}
-                <div className="absolute top-1/2 h-px bg-slate-300" style={{ left: pos(c.p5), width: `calc(${pos(c.p95)} - ${pos(c.p5)})` }} />
-                {/* box mean ± σ */}
-                <div className="absolute top-1/2 -translate-y-1/2 h-2 rounded-sm opacity-60"
-                  style={{ left: pos(c.mean - c.std), width: `calc(${pos(c.mean + c.std)} - ${pos(c.mean - c.std)})`, background: tone.bg }} />
-                {/* mean dot */}
-                <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 h-2 w-2 rounded-full ring-1 ring-white" style={{ left: pos(c.mean), background: tone.bg }} />
-              </div>
-              <span className={`w-10 shrink-0 text-right font-mono font-bold ${tone.text}`}>{c.cpk == null ? '—' : fmt(c.cpk)}</span>
-              <span className="w-10 shrink-0 text-right font-mono text-slate-400">{c.count}</span>
-            </div>
-          );
-        })}
+            )} />
+        ))}
       </div>
     </div>
   );
@@ -101,6 +98,7 @@ export default function TxPowerAnalysis({ lines = [], stations = [] }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [durationMs, setDurationMs] = useState(null);
+  const [tech, setTech] = useState('');
 
   const lineStations = useMemo(() => stations.filter(s => !lineId || String(s.lineId) === lineId)
     .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { numeric: true })), [stations, lineId]);
@@ -120,30 +118,25 @@ export default function TxPowerAnalysis({ lines = [], stations = [] }) {
     } finally { setLoading(false); }
   }, [lineId, stationId, preset]);
 
-  // No auto-load: there can be ~100 bands over millions of measurements, so the query is only run
-  // when the user asks (pressing Xem), and the scope is theirs to choose.
-
   const allBands = useMemo(() => data?.bands || [], [data]);
   const techOptions = useMemo(() => [...new Set(allBands.map(b => b.tech).filter(Boolean))].sort(), [allBands]);
-  const [tech, setTech] = useState('');
-  const [sort, setSort] = useState('worst'); // worst Cpk first | most samples
-  const bands = useMemo(() => {
-    let list = tech ? allBands.filter(b => b.tech === tech) : allBands;
-    list = [...list];
-    if (sort === 'worst') list.sort((a, b) => (a.cpk ?? 99) - (b.cpk ?? 99));
-    else list.sort((a, b) => b.count - a.count);
-    return list;
-  }, [allBands, tech, sort]);
-  const totalOos = allBands.reduce((s, b) => s + b.channels.reduce((t, c) => t + c.outOfSpec, 0), 0);
-  const worst = allBands.filter(b => b.cpk != null).sort((a, b) => a.cpk - b.cpk)[0];
+  const bands = useMemo(() => tech ? allBands.filter(b => b.tech === tech) : allBands, [allBands, tech]);
+
+  // Bands grouped by model group (spec can differ per group); backend already sorts by group then band.
+  const groups = useMemo(() => {
+    const m = new Map();
+    for (const b of bands) { if (!m.has(b.modelGroup)) m.set(b.modelGroup, []); m.get(b.modelGroup).push(b); }
+    return [...m.entries()];
+  }, [bands]);
+
   // Top 5 worst channels (lowest Cpk) across the bands in view, needing enough samples to be meaningful.
   const worstChannels = useMemo(() => {
     const rows = [];
-    for (const b of bands) for (const c of b.channels) {
-      if (c.cpk != null && c.count >= 5) rows.push({ ...c, bandLabel: b.band, bandTech: b.tech });
-    }
-    return rows.sort((a, b) => a.cpk - b.cpk).slice(0, 5);
+    for (const b of bands) for (const c of b.channels) if (c.cpk != null && c.count >= 5) rows.push({ c, band: b });
+    return rows.sort((a, b) => a.c.cpk - b.c.cpk).slice(0, 5);
   }, [bands]);
+
+  const totalOos = allBands.reduce((s, b) => s + b.channels.reduce((t, c) => t + c.outOfSpec, 0), 0);
   const select = 'bg-slate-50/80 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-fuchsia-500';
 
   return (
@@ -171,14 +164,10 @@ export default function TxPowerAnalysis({ lines = [], stations = [] }) {
               <option value="">Mọi công nghệ ({allBands.length} band)</option>
               {techOptions.map(t => <option key={t} value={t}>{t}</option>)}
             </select>
-            <select value={sort} onChange={e => setSort(e.target.value)} className={select} title="Sắp xếp band">
-              <option value="worst">Cpk kém nhất trước</option>
-              <option value="count">Nhiều mẫu nhất trước</option>
-            </select>
           </>
         )}
         {durationMs != null && <span className="text-[10px] font-mono text-slate-400">{(durationMs / 1000).toFixed(2)}s</span>}
-        <span className="ml-auto text-[11px] text-slate-500">Mỗi dòng = một channel (jig): ● trung bình, hộp = ±σ, vạch mảnh = P5–P95, vạch đỏ = spec. Màu theo Cpk.</span>
+        <span className="ml-auto text-[11px] text-slate-500">● trung bình · hộp = ±σ · vạch mảnh = P5–P95 · vạch đỏ = spec · màu theo Cpk</span>
       </div>
 
       {error && (
@@ -190,10 +179,10 @@ export default function TxPowerAnalysis({ lines = [], stations = [] }) {
 
       {!error && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <Kpi icon={Radio} label="Số band" value={loading && !data ? '…' : (tech ? `${bands.length}/${allBands.length}` : bands.length)} tone="bg-fuchsia-100 text-fuchsia-700" />
+          <Kpi icon={Layers} label="Model group" value={loading && !data ? '…' : groups.length} tone="bg-fuchsia-100 text-fuchsia-700" />
+          <Kpi icon={Radio} label="Số band" value={loading && !data ? '…' : (tech ? `${bands.length}/${allBands.length}` : bands.length)} tone="bg-slate-100 text-slate-700" />
           <Kpi icon={Activity} label="Tổng mẫu đo" value={(data?.totalValues || 0).toLocaleString()} tone="bg-slate-100 text-slate-700" />
           <Kpi icon={AlertTriangle} label="Mẫu ngoài spec" value={totalOos.toLocaleString()} tone={totalOos ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'} />
-          <Kpi icon={Radio} label="Band Cpk thấp nhất" value={worst ? `${worst.band} (${fmt(worst.cpk)})` : '—'} tone="bg-amber-100 text-amber-700" small />
         </div>
       )}
 
@@ -204,26 +193,18 @@ export default function TxPowerAnalysis({ lines = [], stations = [] }) {
             <span className="text-sm font-bold text-slate-900 font-display">Top 5 channel phân tán nhất</span>
             <span className="text-[11px] text-slate-500">Cpk thấp nhất (≥5 mẫu){tech ? ` · ${tech}` : ''}</span>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
-            {worstChannels.map((c, i) => {
-              const tone = cpkTone(c.cpk);
+          <div className="space-y-1.5">
+            {worstChannels.map(({ c, band }, i) => {
+              const { pos } = domainOf(c.min, c.max, band.specMin, band.specMax);
               return (
-                <div key={`${c.bandLabel}-${c.channelId}`} className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold text-slate-400">#{i + 1}</span>
-                    <span className={`text-lg font-black font-mono ${tone.text}`}>{fmt(c.cpk)}</span>
-                  </div>
-                  <div className="mt-1 text-xs font-bold text-slate-900 truncate" title={c.bandLabel}>{c.bandLabel}
-                    {c.bandTech && <span className="ml-1 text-[9px] font-semibold text-slate-500">{c.bandTech}</span>}
-                  </div>
-                  <div className="text-[11px] text-slate-600 truncate" title={`${c.line || ''} ${c.station || ''} ${c.channelName}`}>
-                    {[c.line, c.station, c.channelName].filter(Boolean).join(' · ')}
-                  </div>
-                  <div className="mt-1 flex items-center gap-2 text-[10px] font-mono text-slate-500">
-                    <span>σ {fmt(c.std, 3)}</span><span>x̄ {fmt(c.mean)}</span><span>{c.count} mẫu</span>
-                    {c.outOfSpec > 0 && <span className="text-rose-600 font-bold">{c.outOfSpec} ngoài spec</span>}
-                  </div>
-                </div>
+                <SpreadRow key={`${band.modelGroupId}-${band.stepName}-${c.channelId}`} c={c} specMin={band.specMin} specMax={band.specMax} pos={pos}
+                  label={(
+                    <span className="w-64 shrink-0 truncate" title={`${band.band} · ${band.modelGroup} · ${[c.line, c.station, c.channelName].filter(Boolean).join(' · ')} · spec ${fmt(band.specMin)}–${fmt(band.specMax)}`}>
+                      <span className="font-mono text-slate-400">#{i + 1}</span>{' '}
+                      <span className="font-bold text-slate-800">{band.band}</span>
+                      <span className="text-slate-400"> · {band.modelGroup} · {[c.line, c.station, c.channelName].filter(Boolean).join(' · ')}</span>
+                    </span>
+                  )} />
               );
             })}
           </div>
@@ -237,8 +218,20 @@ export default function TxPowerAnalysis({ lines = [], stations = [] }) {
       ) : bands.length === 0 && !error ? (
         <div className="py-16 text-center text-slate-500 text-sm">Không có dữ liệu đo TxPower trong phạm vi đã chọn.</div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {bands.map(b => <BandCard key={b.stepName} band={b} />)}
+        <div className="space-y-6">
+          {groups.map(([mg, mgBands]) => (
+            <div key={mg} className="space-y-3">
+              <div className="flex items-center gap-2">
+                <Layers className="w-4 h-4 text-fuchsia-600" />
+                <span className="text-sm font-bold text-slate-900 font-display">{mg}</span>
+                <span className="text-[11px] text-slate-500">{mgBands.length} band</span>
+                <div className="flex-1 h-px bg-slate-200" />
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {mgBands.map(b => <BandCard key={`${b.modelGroupId}-${b.stepName}`} band={b} />)}
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </div>

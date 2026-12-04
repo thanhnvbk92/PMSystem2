@@ -11,9 +11,9 @@ public sealed record TxPowerChannelDto(
     double Mean, double Std, double Min, double Max, double P5, double P95,
     long OutOfSpec, double PassRate, double? Cpk);
 
-/// <summary>One TxPower band (the measured step) with its per-channel breakdown.</summary>
+/// <summary>One TxPower band of one model group (spec can differ per model group), with its channels.</summary>
 public sealed record TxPowerBandDto(
-    string StepName, string Band, string? Tech, double? SpecMin, double? SpecMax,
+    int? ModelGroupId, string ModelGroup, string StepName, string Band, string? Tech, double? SpecMin, double? SpecMax,
     long Count, double Mean, double Std, double Min, double Max, double? Cpk,
     List<TxPowerChannelDto> Channels);
 
@@ -52,7 +52,7 @@ public sealed class TxPowerAnalysisService
     {
         var from = startDate ?? DateTime.Now.AddHours(-8);
         var to = endDate ?? DateTime.Now;
-        var cacheKey = $"txpower3:{lineId}:{stationId}:{channelId}:{from.Ticks}:{to.Ticks}";
+        var cacheKey = $"txpower4:{lineId}:{stationId}:{channelId}:{from.Ticks}:{to.Ticks}";
         if (_cache.TryGetValue<TxPowerDispersionDto>(cacheKey, out var cached) && cached != null) return cached;
 
         int[]? stationIds = stationId.HasValue
@@ -61,6 +61,7 @@ public sealed class TxPowerAnalysisService
                 ? (await _master.GetStationsAsync()).Where(s => s.LineId == lineId.Value).Select(s => s.Id).ToArray()
                 : null;
         var channelsById = (await _master.GetChannelsAsync()).GroupBy(c => c.Id).ToDictionary(g => g.Key, g => g.First());
+        var mgNames = (await _master.GetModelGroupsAsync()).GroupBy(g => g.Id).ToDictionary(g => g.Key, g => g.First().Name);
 
         var conn = (NpgsqlConnection)_db.Database.GetDbConnection();
         var opened = conn.State != System.Data.ConnectionState.Open;
@@ -73,7 +74,8 @@ public sealed class TxPowerAnalysisService
                 await drop.ExecuteNonQueryAsync(ct);
             }
 
-            var scope = "SELECT p.id, p.channel_id FROM pcb_results p WHERE p.inspect_time >= @from AND p.inspect_time <= @to";
+            var scope = "SELECT p.id, p.channel_id, st.model_group_id AS mg FROM pcb_results p "
+                      + "JOIN stations st ON st.id = p.station_id WHERE p.inspect_time >= @from AND p.inspect_time <= @to";
             if (stationIds != null) scope += " AND p.station_id = ANY(@stations)";
             if (channelId.HasValue) scope += " AND p.channel_id = @channel";
 
@@ -83,7 +85,7 @@ public sealed class TxPowerAnalysisService
                 make.CommandText = $@"
                     CREATE TEMP TABLE tx_vals AS
                     WITH scope AS ({scope})
-                    SELECT t.step_name, t.step_type, s.channel_id,
+                    SELECT t.step_name, t.step_type, s.channel_id, s.mg,
                            t.value::double precision AS v,
                            NULLIF(t.spec_min, '')::double precision AS smin,
                            NULLIF(t.spec_max, '')::double precision AS smax
@@ -104,7 +106,7 @@ public sealed class TxPowerAnalysisService
             {
                 stats.CommandTimeout = 120;
                 stats.CommandText = @"
-                    SELECT step_name, max(step_type) AS tech, channel_id, count(*) AS n,
+                    SELECT mg, step_name, max(step_type) AS tech, channel_id, count(*) AS n,
                            avg(v) AS mean, coalesce(stddev_samp(v), 0) AS sd, min(v) AS lo, max(v) AS hi,
                            percentile_cont(0.05) WITHIN GROUP (ORDER BY v) AS p5,
                            percentile_cont(0.95) WITHIN GROUP (ORDER BY v) AS p95,
@@ -112,26 +114,28 @@ public sealed class TxPowerAnalysisService
                            count(*) FILTER (WHERE smin IS NOT NULL AND v < smin)
                              + count(*) FILTER (WHERE smax IS NOT NULL AND v > smax) AS oos
                     FROM tx_vals
-                    GROUP BY GROUPING SETS ((step_name), (step_name, channel_id))";
+                    GROUP BY GROUPING SETS ((mg, step_name), (mg, step_name, channel_id))";
                 await using var r = await stats.ExecuteReaderAsync(ct);
                 while (await r.ReadAsync(ct))
                 {
-                    var name = r.GetString(0);
-                    if (!bands.TryGetValue(name, out var acc)) bands[name] = acc = new BandAcc { StepName = name };
+                    var mg = r.IsDBNull(0) ? (int?)null : r.GetInt32(0);
+                    var name = r.GetString(1);
+                    var key = $"{(mg?.ToString() ?? "-")}|{name}";
+                    if (!bands.TryGetValue(key, out var acc)) bands[key] = acc = new BandAcc { StepName = name, MgId = mg };
                     var row = new Row
                     {
-                        Tech = r.IsDBNull(1) ? null : r.GetString(1),
-                        ChannelId = r.IsDBNull(2) ? (int?)null : r.GetInt32(2),
-                        Count = r.GetInt64(3),
-                        Mean = r.GetDouble(4),
-                        Std = r.GetDouble(5),
-                        Min = r.GetDouble(6),
-                        Max = r.GetDouble(7),
-                        P5 = r.GetDouble(8),
-                        P95 = r.GetDouble(9),
-                        SpecMin = r.IsDBNull(10) ? null : r.GetDouble(10),
-                        SpecMax = r.IsDBNull(11) ? null : r.GetDouble(11),
-                        OutOfSpec = r.GetInt64(12),
+                        Tech = r.IsDBNull(2) ? null : r.GetString(2),
+                        ChannelId = r.IsDBNull(3) ? (int?)null : r.GetInt32(3),
+                        Count = r.GetInt64(4),
+                        Mean = r.GetDouble(5),
+                        Std = r.GetDouble(6),
+                        Min = r.GetDouble(7),
+                        Max = r.GetDouble(8),
+                        P5 = r.GetDouble(9),
+                        P95 = r.GetDouble(10),
+                        SpecMin = r.IsDBNull(11) ? null : r.GetDouble(11),
+                        SpecMax = r.IsDBNull(12) ? null : r.GetDouble(12),
+                        OutOfSpec = r.GetInt64(13),
                     };
                     if (row.ChannelId == null) acc.Total = row; else acc.Channels.Add(row);
                 }
@@ -155,12 +159,13 @@ public sealed class TxPowerAnalysisService
                             c.OutOfSpec, c.Count > 0 ? R((c.Count - c.OutOfSpec) * 100.0 / c.Count) : 0, Cpk(c));
                     })
                     .ToList();
+                var mgName = acc.MgId.HasValue && mgNames.TryGetValue(acc.MgId.Value, out var n) ? n : "Không xác định";
                 list.Add(new TxPowerBandDto(
-                    acc.StepName, BandLabel(acc.StepName), t.Tech,
+                    acc.MgId, mgName, acc.StepName, BandLabel(acc.StepName), t.Tech,
                     t.SpecMin.HasValue ? R(t.SpecMin.Value) : null, t.SpecMax.HasValue ? R(t.SpecMax.Value) : null,
                     t.Count, R(t.Mean), R(t.Std), R(t.Min), R(t.Max), Cpk(t), channels));
             }
-            list = list.OrderByDescending(b => b.Count).ToList();
+            list = list.OrderBy(b => b.ModelGroup).ThenBy(b => b.Band, StringComparer.OrdinalIgnoreCase).ToList();
 
             var result = new TxPowerDispersionDto(from, to, total, list);
             _cache.Set(cacheKey, result, TimeSpan.FromMinutes(3));
@@ -203,6 +208,7 @@ public sealed class TxPowerAnalysisService
     private sealed class BandAcc
     {
         public string StepName = "";
+        public int? MgId;
         public Row? Total;
         public readonly List<Row> Channels = new();
     }
