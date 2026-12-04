@@ -1,7 +1,4 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import {
-  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine, Cell,
-} from 'recharts';
 import { Radio, RefreshCw, Filter, AlertTriangle, Activity } from 'lucide-react';
 import { ProductionApi } from '../services/api';
 
@@ -21,22 +18,24 @@ const PRESETS = [
 
 const fmt = (v, d = 2) => (v == null || Number.isNaN(v) ? '-' : Number(v).toFixed(d));
 
-/** Cpk color: >=1.67 excellent, >=1.33 good, >=1.0 marginal, else poor. */
-const cpkTone = (cpk) => cpk == null ? 'text-slate-400'
-  : cpk >= 1.67 ? 'text-emerald-700' : cpk >= 1.33 ? 'text-teal-700' : cpk >= 1.0 ? 'text-amber-700' : 'text-rose-700';
+const cpkTone = (cpk) => cpk == null ? { text: 'text-slate-400', bg: '#cbd5e1' }
+  : cpk >= 1.67 ? { text: 'text-emerald-700', bg: '#10b981' }
+  : cpk >= 1.33 ? { text: 'text-teal-700', bg: '#14b8a6' }
+  : cpk >= 1.0 ? { text: 'text-amber-700', bg: '#f59e0b' }
+  : { text: 'text-rose-700', bg: '#f43f5e' };
 
+/** Per-channel spread chart for one band: each row a jig; whisker P5–P95, box mean±σ, dot mean, spec lines. */
 function BandCard({ band }) {
-  const { histLo, histHi, histogram, specMin, specMax, mean, std } = band;
-  const bins = histogram.length;
-  const width = (histHi - histLo) || 1;
-  const data = histogram.map((c, i) => ({
-    x: histLo + (i + 0.5) * (width / bins),
-    count: c,
-    inSpec: (specMin == null || histLo + (i + 1) * (width / bins) >= specMin)
-      && (specMax == null || histLo + i * (width / bins) <= specMax),
-  }));
-  const peak = Math.max(1, ...histogram);
-  const oos = band.outOfSpec > 0;
+  const specMin = band.specMin, specMax = band.specMax;
+  // X domain covers the spec window and the actual data, with a little padding.
+  const vals = [band.min, band.max, ...(specMin != null ? [specMin] : []), ...(specMax != null ? [specMax] : [])];
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (hi <= lo) hi = lo + 1;
+  const pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
+  const pos = (v) => `${((v - lo) / (hi - lo)) * 100}%`;
+  const channels = band.channels || [];
+  const worstCpk = channels.reduce((m, c) => (c.cpk != null && (m == null || c.cpk < m) ? c.cpk : m), null);
+
   return (
     <div className="glass-panel border border-slate-200 p-4 space-y-3">
       <div className="flex items-start justify-between gap-2">
@@ -45,46 +44,48 @@ function BandCard({ band }) {
             <span className="truncate text-sm font-bold text-slate-900 font-display" title={band.stepName}>{band.band}</span>
             {band.tech && <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">{band.tech}</span>}
           </div>
-          <div className="text-[11px] text-slate-500">{band.count.toLocaleString()} mẫu · spec {fmt(specMin)} – {fmt(specMax)} dBm</div>
+          <div className="text-[11px] text-slate-500">{band.count.toLocaleString()} mẫu · {channels.length} channel · spec {fmt(specMin)}–{fmt(specMax)} dBm</div>
         </div>
         <div className="shrink-0 text-right">
-          <div className={`text-lg font-black font-mono ${cpkTone(band.cpk)}`}>{band.cpk == null ? '—' : `Cpk ${fmt(band.cpk)}`}</div>
-          <div className={`text-[11px] font-semibold ${oos ? 'text-rose-700' : 'text-emerald-700'}`}>{fmt(band.passRate, 1)}% đạt{oos ? ` · ${band.outOfSpec} ngoài spec` : ''}</div>
+          <div className={`text-base font-black font-mono ${cpkTone(band.cpk).text}`}>{band.cpk == null ? '—' : `Cpk ${fmt(band.cpk)}`}</div>
+          <div className="text-[11px] text-slate-500">chung · thấp nhất {worstCpk == null ? '—' : fmt(worstCpk)}</div>
         </div>
       </div>
 
-      <div className="h-28 w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 4, right: 6, left: -26, bottom: 0 }} barCategoryGap={0}>
-            <XAxis dataKey="x" type="number" domain={[histLo, histHi]} tickFormatter={(v) => fmt(v, 1)} fontSize={9} stroke="#94a3b8" tickCount={5} />
-            <YAxis fontSize={9} stroke="#94a3b8" allowDecimals={false} domain={[0, peak]} width={34} />
-            <Tooltip cursor={{ fill: '#f1f5f9' }} formatter={(v) => [v, 'Số mẫu']} labelFormatter={(v) => `${fmt(v, 2)} dBm`}
-              contentStyle={{ fontSize: 11, borderRadius: 8, borderColor: '#e2e8f0' }} />
-            {specMin != null && <ReferenceLine x={specMin} stroke="#e11d48" strokeDasharray="3 3" />}
-            {specMax != null && <ReferenceLine x={specMax} stroke="#e11d48" strokeDasharray="3 3" />}
-            <ReferenceLine x={mean} stroke="#334155" strokeWidth={1.5} />
-            <Bar dataKey="count" radius={[2, 2, 0, 0]}>
-              {data.map((d, i) => <Cell key={i} fill={d.inSpec ? '#8b5cf6' : '#f43f5e'} />)}
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
+      {/* Scale: spec min .. spec max with the mean markers of the channels. */}
+      <div className="relative h-4 text-[9px] text-slate-400 font-mono">
+        <span className="absolute left-0">{fmt(lo, 1)}</span>
+        {specMin != null && <span className="absolute -translate-x-1/2 text-rose-600" style={{ left: pos(specMin) }}>{fmt(specMin, 1)}</span>}
+        {specMax != null && <span className="absolute -translate-x-1/2 text-rose-600" style={{ left: pos(specMax) }}>{fmt(specMax, 1)}</span>}
+        <span className="absolute right-0">{fmt(hi, 1)}</span>
       </div>
 
-      <div className="grid grid-cols-4 gap-2 text-center text-[11px]">
-        <Stat label="Trung bình" value={`${fmt(mean)}`} />
-        <Stat label="Độ lệch σ" value={fmt(std, 3)} tone={std > (specMax - specMin) / 6 ? 'text-amber-700' : 'text-slate-900'} />
-        <Stat label="Min–Max" value={`${fmt(band.min, 1)}–${fmt(band.max, 1)}`} />
-        <Stat label="P5–P95" value={`${fmt(band.p5, 1)}–${fmt(band.p95, 1)}`} />
+      <div className="space-y-1 max-h-72 overflow-y-auto pr-1">
+        {channels.map((c) => {
+          const tone = cpkTone(c.cpk);
+          return (
+            <div key={c.channelId} className="flex items-center gap-2 text-[11px]"
+              title={`${c.channelName}${c.station ? ` · ${c.station}` : ''}${c.line ? ` · ${c.line}` : ''}\n`
+                + `n=${c.count}  mean=${fmt(c.mean)}  σ=${fmt(c.std, 3)}  P5–P95 ${fmt(c.p5, 2)}–${fmt(c.p95, 2)}  Cpk=${fmt(c.cpk)}  ${c.outOfSpec} ngoài spec`}>
+              <span className="w-24 shrink-0 truncate font-medium text-slate-700">{c.channelName}</span>
+              <div className="relative flex-1 h-4">
+                {/* spec limits */}
+                {specMin != null && <div className="absolute top-0 bottom-0 w-px bg-rose-400" style={{ left: pos(specMin) }} />}
+                {specMax != null && <div className="absolute top-0 bottom-0 w-px bg-rose-400" style={{ left: pos(specMax) }} />}
+                {/* whisker P5–P95 */}
+                <div className="absolute top-1/2 h-px bg-slate-300" style={{ left: pos(c.p5), width: `calc(${pos(c.p95)} - ${pos(c.p5)})` }} />
+                {/* box mean ± σ */}
+                <div className="absolute top-1/2 -translate-y-1/2 h-2 rounded-sm opacity-60"
+                  style={{ left: pos(c.mean - c.std), width: `calc(${pos(c.mean + c.std)} - ${pos(c.mean - c.std)})`, background: tone.bg }} />
+                {/* mean dot */}
+                <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 h-2 w-2 rounded-full ring-1 ring-white" style={{ left: pos(c.mean), background: tone.bg }} />
+              </div>
+              <span className={`w-10 shrink-0 text-right font-mono font-bold ${tone.text}`}>{c.cpk == null ? '—' : fmt(c.cpk)}</span>
+              <span className="w-10 shrink-0 text-right font-mono text-slate-400">{c.count}</span>
+            </div>
+          );
+        })}
       </div>
-    </div>
-  );
-}
-
-function Stat({ label, value, tone = 'text-slate-900' }) {
-  return (
-    <div>
-      <div className="text-[10px] uppercase tracking-wider text-slate-500">{label}</div>
-      <div className={`font-mono font-bold ${tone}`}>{value}</div>
     </div>
   );
 }
@@ -119,7 +120,7 @@ export default function TxPowerAnalysis({ lines = [], stations = [] }) {
   useEffect(() => { load(); }, [load]);
 
   const bands = data?.bands || [];
-  const totalOos = bands.reduce((s, b) => s + b.outOfSpec, 0);
+  const totalOos = bands.reduce((s, b) => s + b.channels.reduce((t, c) => t + c.outOfSpec, 0), 0);
   const worst = bands.filter(b => b.cpk != null).sort((a, b) => a.cpk - b.cpk)[0];
   const select = 'bg-slate-50/80 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-fuchsia-500';
 
@@ -142,7 +143,7 @@ export default function TxPowerAnalysis({ lines = [], stations = [] }) {
           <RefreshCw className={`w-3.5 h-3.5 text-fuchsia-700 ${loading ? 'animate-spin' : ''}`} /> Tải lại
         </button>
         {durationMs != null && <span className="text-[10px] font-mono text-slate-400">{(durationMs / 1000).toFixed(2)}s</span>}
-        <span className="ml-auto text-[11px] text-slate-500">Mỗi band = một bước đo TxPower; histogram cho thấy độ phân tán quanh spec</span>
+        <span className="ml-auto text-[11px] text-slate-500">Mỗi dòng = một channel (jig): ● trung bình, hộp = ±σ, vạch mảnh = P5–P95, vạch đỏ = spec. Màu theo Cpk.</span>
       </div>
 
       {error && (
@@ -162,11 +163,11 @@ export default function TxPowerAnalysis({ lines = [], stations = [] }) {
       )}
 
       {loading && !data ? (
-        <div className="py-16 text-center text-slate-500 text-sm">Đang tính độ phân tán TxPower…</div>
+        <div className="py-16 text-center text-slate-500 text-sm">Đang tính độ phân tán TxPower theo channel…</div>
       ) : bands.length === 0 && !error ? (
         <div className="py-16 text-center text-slate-500 text-sm">Không có dữ liệu đo TxPower trong phạm vi đã chọn.</div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {bands.map(b => <BandCard key={b.stepName} band={b} />)}
         </div>
       )}
