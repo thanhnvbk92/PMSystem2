@@ -67,7 +67,10 @@ function BandCard({ band }) {
             <div key={c.channelId} className="flex items-center gap-2 text-[11px]"
               title={`${c.channelName}${c.station ? ` · ${c.station}` : ''}${c.line ? ` · ${c.line}` : ''}\n`
                 + `n=${c.count}  mean=${fmt(c.mean)}  σ=${fmt(c.std, 3)}  P5–P95 ${fmt(c.p5, 2)}–${fmt(c.p95, 2)}  Cpk=${fmt(c.cpk)}  ${c.outOfSpec} ngoài spec`}>
-              <span className="w-24 shrink-0 truncate font-medium text-slate-700">{c.channelName}</span>
+              <span className="w-44 shrink-0 truncate font-medium text-slate-700">
+                {(c.line || c.station) && <span className="text-slate-400">{[c.line, c.station].filter(Boolean).join(' · ')} · </span>}
+                {c.channelName}
+              </span>
               <div className="relative flex-1 h-4">
                 {/* spec limits */}
                 {specMin != null && <div className="absolute top-0 bottom-0 w-px bg-rose-400" style={{ left: pos(specMin) }} />}
