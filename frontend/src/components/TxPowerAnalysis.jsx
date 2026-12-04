@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useCallback } from 'react';
-import { Radio, RefreshCw, Filter, AlertTriangle, Activity, Layers } from 'lucide-react';
+import { Radio, RefreshCw, Filter, AlertTriangle, Activity, Layers, ArrowDownToLine } from 'lucide-react';
 import { ProductionApi } from '../services/api';
 
 // The production API uses the factory clock with a UTC marker, like the dashboard.
@@ -17,6 +17,9 @@ const PRESETS = [
 ];
 
 const fmt = (v, d = 2) => (v == null || Number.isNaN(v) ? '-' : Number(v).toFixed(d));
+
+// Stable DOM id for a band card, so the worst-5 list can scroll to it.
+const bandDomId = (b) => `txband-${b.modelGroupId ?? 'x'}-${(b.stepName || '').replace(/[^a-z0-9]+/gi, '-')}`;
 
 const cpkTone = (cpk) => cpk == null ? { text: 'text-slate-400', bg: '#cbd5e1' }
   : cpk >= 1.67 ? { text: 'text-emerald-700', bg: '#10b981' }
@@ -57,11 +60,11 @@ function SpreadRow({ c, specMin, specMax, pos, label }) {
 }
 
 /** One band (within a model group): header + a spread row per channel on a shared scale. */
-function BandCard({ band }) {
+function BandCard({ band, highlight }) {
   const { lo, hi, pos } = domainOf(band.min, band.max, band.specMin, band.specMax);
   const channels = band.channels || [];
   return (
-    <div className="glass-panel border border-slate-200 p-4 space-y-3">
+    <div id={bandDomId(band)} className={`glass-panel border p-4 space-y-3 scroll-mt-24 transition-shadow ${highlight ? 'border-fuchsia-400 ring-2 ring-fuchsia-300' : 'border-slate-200'}`}>
       <div className="flex items-center gap-2 min-w-0">
         <span className="truncate text-sm font-bold text-slate-900 font-display" title={band.stepName}>{band.band}</span>
         {band.tech && <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">{band.tech}</span>}
@@ -99,6 +102,18 @@ export default function TxPowerAnalysis({ lines = [], stations = [] }) {
   const [error, setError] = useState(null);
   const [durationMs, setDurationMs] = useState(null);
   const [tech, setTech] = useState('');
+  const [highlightId, setHighlightId] = useState(null);
+
+  // Jump to a band card from the worst-5 list and flash it, to compare the jig against the whole band.
+  const goToBand = useCallback((band) => {
+    const id = bandDomId(band);
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setHighlightId(id);
+      setTimeout(() => setHighlightId((cur) => (cur === id ? null : cur)), 2500);
+    }
+  }, []);
 
   const lineStations = useMemo(() => stations.filter(s => !lineId || String(s.lineId) === lineId)
     .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { numeric: true })), [stations, lineId]);
@@ -200,10 +215,16 @@ export default function TxPowerAnalysis({ lines = [], stations = [] }) {
               return (
                 <SpreadRow key={`${band.modelGroupId}-${band.stepName}-${c.channelId}`} c={c} specMin={band.specMin} specMax={band.specMax} pos={pos}
                   label={(
-                    <span className="w-64 shrink-0 truncate" title={`${band.band} · ${band.modelGroup} · ${[c.line, c.station, c.channelName].filter(Boolean).join(' · ')} · spec ${fmt(band.specMin)}–${fmt(band.specMax)}`}>
-                      <span className="font-mono text-slate-400">#{i + 1}</span>{' '}
-                      <span className="font-bold text-slate-800">{band.band}</span>
-                      <span className="text-slate-400"> · {band.modelGroup} · {[c.line, c.station, c.channelName].filter(Boolean).join(' · ')}</span>
+                    <span className="w-64 shrink-0 flex items-center gap-1 min-w-0">
+                      <button onClick={() => goToBand(band)} title="Xem toàn bộ band này ở dưới (so jig với cả band)"
+                        className="shrink-0 w-5 h-5 rounded-md bg-fuchsia-100 hover:bg-fuchsia-200 text-fuchsia-700 flex items-center justify-center">
+                        <ArrowDownToLine className="w-3 h-3" />
+                      </button>
+                      <span className="truncate" title={`${band.band} · ${band.modelGroup} · ${[c.line, c.station, c.channelName].filter(Boolean).join(' · ')} · spec ${fmt(band.specMin)}–${fmt(band.specMax)}`}>
+                        <span className="font-mono text-slate-400">#{i + 1}</span>{' '}
+                        <span className="font-bold text-slate-800">{band.band}</span>
+                        <span className="text-slate-400"> · {band.modelGroup} · {[c.line, c.station, c.channelName].filter(Boolean).join(' · ')}</span>
+                      </span>
                     </span>
                   )} />
               );
@@ -229,7 +250,7 @@ export default function TxPowerAnalysis({ lines = [], stations = [] }) {
                 <div className="flex-1 h-px bg-slate-200" />
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {mgBands.map(b => <BandCard key={`${b.modelGroupId}-${b.stepName}`} band={b} />)}
+                {mgBands.map(b => <BandCard key={`${b.modelGroupId}-${b.stepName}`} band={b} highlight={highlightId === bandDomId(b)} />)}
               </div>
             </div>
           ))}
