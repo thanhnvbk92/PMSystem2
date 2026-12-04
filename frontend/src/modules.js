@@ -27,6 +27,7 @@ export const MODULES = [
         label: 'Chất lượng',
         items: [
           { id: 'cpk', label: 'Theo Dõi CPK', icon: Gauge, color: 'text-fuchsia-700', activeBg: 'from-fuchsia-600 to-purple-600' },
+          { id: 'txpower', label: 'Phân Tán TxPower', icon: Radio, color: 'text-fuchsia-700', activeBg: 'from-fuchsia-600 to-pink-600' },
           { id: 'improvements', label: 'Cải Tiến Giảm Lỗi', icon: ClipboardCheck, color: 'text-cyan-700', activeBg: 'from-cyan-600 to-teal-600' },
           { id: 'invalid-results', label: 'Dữ Liệu Không Hợp Lệ', icon: ShieldAlert, color: 'text-rose-700', activeBg: 'from-rose-600 to-orange-600' },
         ],

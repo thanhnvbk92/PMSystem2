@@ -79,6 +79,7 @@ builder.Services.AddSingleton<IMasterDataService, MasterDataService>();
 builder.Services.AddScoped<IPcbService, PcbService>();
 builder.Services.AddScoped<IInvalidPcbResultService, InvalidPcbResultService>();
 builder.Services.AddScoped<QualityReportDataService>();
+ builder.Services.AddScoped<TxPowerAnalysisService>();
 builder.Services.AddSingleton<ReportGenerationService>();
 builder.Services.AddSingleton<MachineStatusService>();
 builder.Services.AddHostedService<CpkOverviewIndexBootstrapService>();

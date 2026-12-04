@@ -67,6 +67,8 @@ export const ProductionApi = {
   getStationCpkSteps: (stationId) => api.get('/production/cpk/station-steps', { params: { stationId } }).then(res => res.data),
   getCpk: (channelId, stepNumber, stepName, jobFile = null, limit = 50) => api.get('/production/cpk', { params: { channelId, stepNumber, stepName, jobFile, limit } }).then(res => res.data),
   getCpkOverview: () => api.get('/production/cpk/overview').then(res => res.data),
+  getTxPowerDispersion: (lineId=null, stationId=null, channelId=null, startDate=null, endDate=null) =>
+    api.get('/production/txpower/dispersion', { params: { lineId, stationId, channelId, startDate, endDate }, timeout: 120000 }).then(res => res.data),
   getCpkReport: () => api.get('/production/cpk/report', { responseType: 'blob', timeout: 120000 }).then(res => res.data),
   getSummary: (lineId = null, stationId = null, startDate = null, endDate = null) => 
     api.get('/production/summary', { params: { lineId, stationId, startDate, endDate } }).then(res => res.data),

@@ -7,6 +7,7 @@ import PcbSearch from './components/PcbSearch';
 import MasterData from './components/MasterData';
 import CommandControl from './components/CommandControl';
 import Cpk from './components/Cpk';
+import TxPowerAnalysis from './components/TxPowerAnalysis';
 import Improvements from './components/Improvements';
 import InvalidPcbResults from './components/InvalidPcbResults';
 import Home from './components/Home';
@@ -490,6 +491,8 @@ export default function App() {
           )}
 
           {activeTab === 'cpk' && <Cpk lines={lines} stations={stations} channels={channels} />}
+
+          {activeTab === 'txpower' && <TxPowerAnalysis lines={lines} stations={stations} />}
 
           {activeTab === 'improvements' && <Improvements lines={lines} stations={stations} models={models} onAnalyze={openImprovementAnalytics} />}
 

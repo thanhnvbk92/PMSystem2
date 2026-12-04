@@ -9,6 +9,7 @@ const TAB_DETAILS = {
   analytics: { title: 'Phân Tích Dữ Liệu', icon: BarChart3, color: 'text-purple-700' },
   'pcb-search': { title: 'Tra Cứu PCB', icon: Search, color: 'text-emerald-700' },
   cpk: { title: 'Theo Dõi CPK', icon: Gauge, color: 'text-fuchsia-700' },
+  txpower: { title: 'Phân Tán TxPower Theo Band', icon: Radio, color: 'text-fuchsia-700' },
   improvements: { title: 'Cải Tiến Giảm Lỗi', icon: ClipboardCheck, color: 'text-cyan-700' },
   'invalid-results': { title: 'Dữ Liệu Không Hợp Lệ', icon: ShieldAlert, color: 'text-rose-700' },
   'pc-overview': { title: 'Tổng Quan PC', icon: Monitor, color: 'text-teal-700' },
