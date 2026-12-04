@@ -126,7 +126,8 @@ export default function TxPowerAnalysis({ lines = [], stations = [] }) {
   const groups = useMemo(() => {
     const m = new Map();
     for (const b of bands) { if (!m.has(b.modelGroup)) m.set(b.modelGroup, []); m.get(b.modelGroup).push(b); }
-    return [...m.entries()];
+    for (const list of m.values()) list.sort((a, b) => (a.band || '').localeCompare(b.band || '', undefined, { numeric: true }));
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }));
   }, [bands]);
 
   // Top 5 worst channels (lowest Cpk) across the bands in view, needing enough samples to be meaningful.
