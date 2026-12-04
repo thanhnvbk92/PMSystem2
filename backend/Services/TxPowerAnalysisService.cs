@@ -128,9 +128,9 @@ public sealed class TxPowerAnalysisService
                         Max = r.GetDouble(6),
                         P5 = r.GetDouble(7),
                         P95 = r.GetDouble(8),
-                        SpecMin = r.IsDBNull(10) ? null : r.GetDouble(10),
-                        SpecMax = r.IsDBNull(11) ? null : r.GetDouble(11),
-                        OutOfSpec = r.GetInt64(12),
+                        SpecMin = r.IsDBNull(9) ? null : r.GetDouble(9),
+                        SpecMax = r.IsDBNull(10) ? null : r.GetDouble(10),
+                        OutOfSpec = r.GetInt64(11),
                         Hist = new int[Bins]
                     };
                     bands[name] = b;
