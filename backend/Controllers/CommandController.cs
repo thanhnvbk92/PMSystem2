@@ -17,6 +17,7 @@ namespace PMSystem2.Api.Controllers
 
     public class ChangeModelCommandRequest
     {
+        public List<int>? ChannelIds { get; set; }
         public string? MacAddress { get; set; }
         public int? ChannelId { get; set; }
         public int? StationId { get; set; }
@@ -26,6 +27,7 @@ namespace PMSystem2.Api.Controllers
 
     public class RestartCommandRequest
     {
+        public List<int>? ChannelIds { get; set; }
         public string? MacAddress { get; set; }
         public int? ChannelId { get; set; }
         public int? StationId { get; set; }
@@ -116,20 +118,40 @@ namespace PMSystem2.Api.Controllers
                 return BadRequest(new { error = "ModelName is required." });
             }
 
-            var target = GetTargetClient(req.MacAddress, req.ChannelId, req.StationId, req.LineId);
+            ICommandClient target;
+            try
+            {
+                target = GetTargetClient(req.MacAddress, req.ChannelId, req.StationId, req.LineId, req.ChannelIds);
+            }
+            catch (InvalidOperationException ex)
+            {
+                _logger.LogWarning("[CommandAPI] ChangeModel not dispatched: {Reason}", ex.Message);
+                return Conflict(new { error = ex.Message });
+            }
             await target.ChangeModel(req.ModelName);
 
-            _logger.LogInformation("[CommandAPI] ChangeModel '{ModelName}' dispatched via SignalR", req.ModelName);
+            _logger.LogInformation("[CommandAPI] ChangeModel '{ModelName}' dispatched via SignalR. ChannelIds={ChannelIds}",
+                req.ModelName, req.ChannelIds == null ? "(selector)" : string.Join(",", req.ChannelIds));
             return Ok(new { status = "success", message = $"ChangeModel '{req.ModelName}' dispatched." });
         }
 
         [HttpPost("restart")]
         public async Task<IActionResult> RestartApp([FromBody] RestartCommandRequest req)
         {
-            var target = GetTargetClient(req.MacAddress, req.ChannelId, req.StationId, req.LineId);
+            ICommandClient target;
+            try
+            {
+                target = GetTargetClient(req.MacAddress, req.ChannelId, req.StationId, req.LineId, req.ChannelIds);
+            }
+            catch (InvalidOperationException ex)
+            {
+                _logger.LogWarning("[CommandAPI] RestartApp not dispatched: {Reason}", ex.Message);
+                return Conflict(new { error = ex.Message });
+            }
             await target.RestartApp(req.DelayMs);
 
-            _logger.LogInformation("[CommandAPI] RestartApp dispatched via SignalR");
+            _logger.LogInformation("[CommandAPI] RestartApp dispatched via SignalR. ChannelIds={ChannelIds}",
+                req.ChannelIds == null ? "(selector)" : string.Join(",", req.ChannelIds));
             return Ok(new { status = "success", message = "RestartApp dispatched." });
         }
 

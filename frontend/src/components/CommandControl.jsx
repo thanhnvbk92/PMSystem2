@@ -518,6 +518,13 @@ export default function CommandControl({ lines = [], stations = [], channels = [
     const targeted = targetedChannels || [];
     const nowTime = new Date().toLocaleTimeString();
 
+    // An toàn: ở chế độ cây (targetMode 'all') mà chưa tích gì và không phải "cả hệ thống"
+    // thì CHẶN, tránh vô tình broadcast toàn bộ máy.
+    if (!checkedNodeIds['root-all'] && targetMode === 'all' && targeted.length === 0) {
+      showToast('error', 'Vui lòng chọn thiết bị để gửi lệnh (tích ở cây, hoặc chọn cả hệ thống).');
+      return;
+    }
+
     // Mark targeted channels as sending in tree view
     setExecutionStatuses((prev) => {
       const next = { ...prev };
@@ -548,6 +555,7 @@ export default function CommandControl({ lines = [], stations = [], channels = [
         payloadDetail = `Model: ${modelName.trim()}`;
         res = await CommandApi.changeModel({
           ...targetPayload,
+          channelIds: targeted.map((channel) => channel.id),
           modelName: modelName.trim(),
         });
       } else if (activeCommandTab === 'update') {
@@ -566,6 +574,7 @@ export default function CommandControl({ lines = [], stations = [], channels = [
         payloadDetail = `Delay: ${delayMs}ms`;
         res = await CommandApi.restartApp({
           ...targetPayload,
+          channelIds: targeted.map((channel) => channel.id),
           delayMs: parseInt(delayMs, 10) || 1500,
         });
       } else if (activeCommandTab === 'time-sync') {
