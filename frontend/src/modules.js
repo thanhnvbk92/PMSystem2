@@ -32,12 +32,6 @@ export const MODULES = [
           { id: 'invalid-results', label: 'Dữ Liệu Không Hợp Lệ', icon: ShieldAlert, color: 'text-rose-700', activeBg: 'from-rose-600 to-orange-600' },
         ],
       },
-      {
-        label: 'Vận hành',
-        items: [
-          { id: 'command', label: 'Điều Khiển Máy', icon: Terminal, color: 'text-amber-700', activeBg: 'from-amber-600 to-orange-600' },
-        ],
-      },
     ],
   },
   {
@@ -54,6 +48,12 @@ export const MODULES = [
           { id: 'pc-overview', label: 'Tổng Quan PC', icon: Monitor, color: 'text-teal-700', activeBg: 'from-teal-600 to-emerald-600' },
           { id: 'pc-list', label: 'Danh Sách PC', icon: List, color: 'text-teal-700', activeBg: 'from-teal-600 to-emerald-600' },
           { id: 'pc-disk-cleanup', label: 'Dọn Ổ Cứng', icon: HardDrive, color: 'text-teal-700', activeBg: 'from-teal-600 to-emerald-600' },
+        ],
+      },
+      {
+        label: 'Vận hành',
+        items: [
+          { id: 'command', label: 'Điều Khiển Máy', icon: Terminal, color: 'text-amber-700', activeBg: 'from-amber-600 to-orange-600' },
         ],
       },
     ],
