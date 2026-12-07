@@ -78,6 +78,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddSingleton<IMasterDataService, MasterDataService>();
 builder.Services.AddScoped<IPcbService, PcbService>();
 builder.Services.AddScoped<IInvalidPcbResultService, InvalidPcbResultService>();
+builder.Services.AddScoped<IPinMaintenanceService, PinMaintenanceService>();
 builder.Services.AddScoped<QualityReportDataService>();
  builder.Services.AddScoped<TxPowerAnalysisService>();
 builder.Services.AddSingleton<ReportGenerationService>();
