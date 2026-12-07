@@ -8,183 +8,141 @@
 
 ## 1. Ý định & lý do
 
-Hiện việc thay chân pin / fakra trên jig test **không được ghi lịch sử**. Khi
-audit hỏi "thay khi nào, jig nào", không có dữ liệu — dẫn tới nguy cơ phải dựng
-hồ sơ đối phó. Giải pháp gốc: **ghi nhận tự động mỗi lần thay thật**, và **dự báo
-jig sắp đến hạn** để chủ động thay trước khi hỏng.
-
-Vì pin mòn theo **số lần cắm** (life-time), mà hệ thống đã có sẵn toàn bộ lượt
-test theo từng jig trong `pcb_results`, ta tận dụng dữ liệu đó: thao tác "thay"
-chỉ cần đánh một mốc, phần còn lại server tự tính.
+Việc thay chân pin / fakra trên jig test hiện ghi nhận **cục bộ trên từng Backup_Log2**
+(đếm `Usage` theo vòng linker, cảnh báo popup tại máy, cấu hình tay từng PC) — dữ liệu
+rời rạc, dễ lệch, không tập trung, và khi audit hỏi "thay khi nào, jig nào" thì không có
+lịch sử tin cậy. Giải pháp: chuyển sang **một nguồn sự thật ở server**, dựa trên số lượt
+cắm thật (đã có trong `pcb_results`), ghi lịch sử mỗi lần thay, và dự báo jig sắp đến hạn.
 
 ## 2. Goals / Non-goals / Anti-goals
 
-**Phạm vi:** Phủ **toàn bộ trạm/line** (mọi model group). Seed tự động BOM cho các trạm
-BMW Wave Main/NAD (có rule rõ ràng); các trạm khác để BOM trống, cấu hình trong Master
-Data khi cần. Trang theo dõi hiển thị mọi trạm đã có BOM.
+**Phạm vi:** Phủ **toàn bộ trạm/line**. Cấu hình (jig/BOM/model-map) nhập trong Master
+Data; trang theo dõi hiển thị mọi trạm đã cấu hình.
 
 **Goals**
-- Thao tác "đã thay" ngay trên Backup_Log2, tự ghi về server (channel + loại pin + thời điểm + người thực hiện).
-- Trang web theo dõi: lịch sử thay, danh sách jig **sắp đến hạn (≤10 ngày)** và **quá hạn**.
-- Life-time của từng loại (pin main / fakra / pin NAD) cấu hình được trong Master Data.
+- Thao tác "đã thay" ngay trên Backup_Log2, tự ghi về server (channel + jig + loại pin + thời điểm + người thực hiện).
+- Trang web: lịch sử thay, danh sách jig **sắp đến hạn (≤10 ngày)** và **quá hạn**.
+- Cấu hình trong Master Data: loại pin/fakra + life-time; cấu trúc jig (body/insert) theo trạm; map model→insert; BOM từng jig.
+- **Thay thế** chế độ đếm pin cục bộ ở Backup_Log2 bằng chế độ server.
 
 **Non-goals**
-- Backfill / tái dựng lịch sử quá khứ (bản ước tính theo sản lượng đã có riêng ở `Reports/LichSu_ThayPin_2026.xlsx`). Hệ thống này chỉ ghi **từ thời điểm triển khai trở đi**.
-- Quản lý tồn kho pin, lịch bảo trì tổng thể (CMMS đầy đủ).
-- Đếm từng chân pin riêng lẻ trên một jig; đơn vị là 1 "món mòn" (pin main / fakra / pin NAD) trên 1 jig.
+- Quản lý tồn kho pin, CMMS đầy đủ.
+- Giữ lại cơ chế đếm `Usage` cục bộ cũ (sẽ gỡ).
 
 **Anti-goals**
-- Tạo bản ghi trông như checksheet gốc tại thời điểm trong khi thực chất là ước tính. Mọi dòng ở hệ thống này là **sự kiện thật do người bấm tại hiện trường**.
+- Tạo bản ghi trông như checksheet gốc tại thời điểm. Mốc bootstrap đầu năm được đánh dấu rõ `source='estimate'` và bị ghi đè khi có reset thật.
 
 ## 3. Ràng buộc
 
-- Backend .NET + EF Core + PostgreSQL (`pmsystem2`), frontend React/Vite, Backup_Log2 WPF (.NET 8).
-- Mỗi Backup_Log2 = đúng 1 channel, đã tự resolve `channel_id` qua MAC/IP (`CommandSignalRClientService` / `LogApiService.ResolveChannelAsync`).
-- `pcb_results` ~32 triệu dòng, có timestamp rác (`-infinity`, năm 2165...) → **phải lọc** `inspect_time` về khoảng hợp lệ.
-- `pcb_results.model_id` không đáng tin → phân loại Main/NAD qua `station.model_group_id` (BMW Wave Main=5, BMW Wave NAD=14), không qua model_id.
+- Backend .NET + EF Core + PostgreSQL, frontend React/Vite, Backup_Log2 WPF .NET 8.
+- Mỗi Backup_Log2 = 1 channel, tự resolve `channel_id` qua MAC/IP.
+- `pcb_results` ~32M dòng, có timestamp rác (`-infinity`, 2165) → **luôn lọc** `inspect_time >= '2020-01-01' AND < NOW()+1 ngày`.
+- **Nhận diện model mỗi lượt test qua `job_file` → `job_file_model_mappings.model_id`** (job_file 100% có dữ liệu; `pcb_results.model_id` KHÔNG đáng tin). Phân loại Main/NAD của trạm qua `station.model_group_id` (BMW Wave Main=5, NAD=14).
+- Schema tạo/migrate bằng khối SQL idempotent trong `Program.cs`; không dùng EF Migrations.
 
 ## 4. Mô hình vật lý đã chốt
 
-- **Đơn vị mòn = (1 channel/jig vật lý, 1 loại pin).** 1 channel có 1 body dùng chung **chỉ cho channel đó**; mọi model chạy trên jig đều làm mòn cùng body ⇒ đếm theo `channel_id`, không chia model.
-- Một jig có thể có nhiều món mòn vòng đời khác nhau:
-  - Jig **Main** mọi trạm → **pin main** (mặc định 20.000 lượt).
-  - Jig **Main** ở trạm **RF4G / RF5G / CV2X / GPS_Audio** → thêm **fakra** (mặc định 70.000).
-  - Jig **NAD** → **pin NAD** (mặc định 100.000). (NAD không có fakra.)
-- **Reset theo từng món**: thay pin main không ảnh hưởng mốc của fakra và ngược lại.
-- Mỗi **station** có một **BOM (bill of materials)**: danh sách các món mòn mà một jig ở trạm đó có — loại pin/fakra nào, số lượng, life-time. Mọi jig (channel) thuộc trạm **dùng chung BOM của trạm** (các jig cùng trạm là fixture giống nhau). Món nào có trong BOM trạm thì mới theo dõi & reset cho các jig của trạm đó. BOM là **cấu hình**, không suy cứng theo rule (rule chỉ dùng để seed ban đầu).
-- Lưu ý: BOM theo trạm, nhưng **mòn / đếm / reset vẫn theo từng jig** — mỗi jig mòn độc lập; "món mòn của 1 jig" = (jig đó) × (mỗi part trong BOM của trạm nó).
-- Cần **mapping model↔jig** để hiển thị 1 jig phục vụ những model nào (ICON25 + ICON25SF + Wave High chạy chung jig). Mapping phục vụ hiển thị/đối soát, không ảnh hưởng cách đếm (đếm theo channel đã gộp mọi model).
+- 1 **channel** chạy **nhiều model**. Trên channel có 2 phần vật lý:
+  - **Body jig** (1, dùng chung mọi model): pin/fakra trên body mòn theo **toàn bộ** lượt cắm của channel.
+  - **Jig insert** (1..N): mỗi insert do **một tập model** dùng (có thể 1 model, có thể nhiều model chung 1 insert). Pin/fakra trên insert mòn chỉ theo lượt cắm của **đúng các model dùng insert đó**.
+- Mỗi món pin/fakra gắn vào **một jig cụ thể** (body hoặc 1 insert).
+- Các channel cùng **station** có fixture giống hệt → **cấu hình jig/BOM/model-map khai theo station**; **mòn/đếm/reset theo từng channel** (mỗi channel mòn độc lập).
 
 ## 5. Các phương án đã cân nhắc
 
-**PA1 — Server tự tính, client chỉ báo "đã thay" (ĐÃ CHỌN).**
-Bảng `pin_reset_events` lưu mốc reset; "đã dùng" = số lượt cắm của channel kể từ mốc
-(server đọc `pcb_results`); dự báo đến hạn theo tốc độ cắm gần đây. Backup_Log2 chỉ
-POST sự kiện reset.
-*Ưu:* tái dùng pipeline sẵn có, client nhẹ, chính xác, không lệch dữ liệu.
-*Nhược:* phụ thuộc `pcb_results` đầy đủ & kịp thời (chấp nhận được — đó là nguồn thật).
+**PA1 — Server tự tính từ `pcb_results`, client chỉ báo "đã thay" (ĐÃ CHỌN).** Tái dùng dữ liệu sẵn có, một nguồn sự thật, không lệch.
 
-**PA2 — Client tự đếm số lần cắm, tự quản lý, đồng bộ lên server (LOẠI).**
-*Nhược:* trùng dữ liệu server đã có; dễ lệch/mất khi client restart hoặc PC đổi
-channel; phức tạp hơn nhiều mà không thêm giá trị.
+**PA2 — Client tự đếm cục bộ (chế độ HIỆN TẠI, sẽ GỠ).** Lệch giữa các máy, cấu hình tay từng PC, không tập trung.
 
 ## 6. Quyết định "how" (đã chốt với người dùng)
 
-- **PA1.** Life-time cấu hình trong **Master Data** (không hard-code).
-- **Transport:** REST endpoint client→server (không dùng CommandHub — hub đó để server đẩy lệnh xuống client).
-- Reset **theo từng món** (pin main / fakra / pin NAD độc lập).
-- Ngưỡng cảnh báo sớm: **≤10 ngày**.
+- PA1; life-time + cấu hình jig/BOM/model-map trong Master Data.
+- Transport client→server: REST.
+- Reset theo từng (channel, jig, part). Ngưỡng cảnh báo 10 ngày; tốc độ cắm bình quân 14 ngày.
+- Gỡ chế độ đếm cục bộ cũ; **giữ popup cảnh báo tại máy** nhưng lấy từ trạng thái server.
+- Migration: **bootstrap mốc ước tính từ đầu 2026** (`source='estimate'`), bị ghi đè khi reset thật. Chạy sau khi đã cấu hình xong jig/BOM/model-map.
 
 ## 7. Thiết kế dữ liệu
 
-### 7.1 Bảng `pin_parts` — catalog loại món mòn (Master Data)
-| cột | kiểu | ghi chú |
-|---|---|---|
-| id | serial PK | |
-| code | varchar | `pin_main` / `fakra` / `pin_nad` (duy nhất); thêm loại khác được |
-| name | varchar | tên hiển thị tiếng Việt |
-| category | varchar | `pin` / `fakra` |
-| default_lifetime | int | mốc lượt cắm mặc định (20000/70000/100000) |
-| enabled | bool | |
-| updated_at | timestamptz | |
+### 7.1 `pin_parts` — catalog loại món mòn (Master Data)
+`id` · `code`(unique: pin_main/fakra/pin_nad…) · `name` · `category`(pin/fakra) · `default_lifetime`(int) · `enabled` · `updated_at`
 
-### 7.2 Bảng `station_bom_items` — BOM của từng station
-| cột | kiểu | ghi chú |
-|---|---|---|
-| id | bigserial PK | |
-| station_id | int FK stations | |
-| pin_part_id | int FK pin_parts | món mòn trong BOM của trạm |
-| quantity | int default 1 | số lượng trên jig (thông tin; 1 dòng BOM = 1 "món" để reset) |
-| lifetime_override | int null | nếu set, dùng thay cho `default_lifetime` của part |
-| enabled | bool | |
-| note | text null | |
-| UNIQUE | (station_id, pin_part_id) | |
+### 7.2 `station_jigs` — các jig của 1 trạm
+`id` · `station_id`(FK) · `name` · `scope`(`body`|`insert`) · `enabled` · `note` · UNIQUE(`station_id`,`name`). Mỗi trạm thường 1 `body` + N `insert`.
 
-Món mòn của 1 jig = với mỗi `channel` thuộc `station`, lấy từng dòng BOM của trạm đó
-(cùng một channel chịu mọi part trong BOM).
+### 7.3 `station_jig_models` — insert này gồm model nào
+`id` · `station_jig_id`(FK) · `model_id`(FK models) · UNIQUE(`station_jig_id`,`model_id`). Chỉ cần cho jig `insert`; `body` = mọi model (không khai).
 
-**Seeding ban đầu (khi migrate):** tự sinh BOM cho các **station** trong phạm vi theo rule
-mục 4 (trạm Main → `pin_main`; trạm Main là RF4G/RF5G/CV2X/GPS_Audio → thêm `fakra`;
-trạm NAD → `pin_nad`). Sau đó người dùng sửa/thêm/bớt trong Master Data. `lifetime` hiệu
-lực = `lifetime_override` nếu có, ngược lại `pin_parts.default_lifetime`.
+### 7.4 `station_jig_bom` — BOM của từng jig
+`id` · `station_jig_id`(FK) · `pin_part_id`(FK) · `quantity`(default 1) · `lifetime_override`(int?) · `enabled` · `note` · UNIQUE(`station_jig_id`,`pin_part_id`). `lifetime` hiệu lực = `lifetime_override ?? pin_parts.default_lifetime`.
 
-### 7.3 Bảng `pin_reset_events`
-| cột | kiểu | ghi chú |
-|---|---|---|
-| id | bigserial PK | |
-| channel_id | int FK channels | jig vật lý được thay |
-| pin_part_id | int FK pin_parts | món được thay (phải nằm trong BOM của trạm chứa channel) |
-| reset_at | timestamptz | thời điểm thay (mặc định NOW) |
-| baseline_count | bigint | số lượt cắm cộng dồn của channel tại thời điểm reset (server tính, lưu để tra cứu) |
-| operator | varchar null | người thực hiện (từ client/thủ công) |
-| source | varchar | `client` / `web` |
-| note | text null | |
-| created_at | timestamptz | |
+### 7.5 `pin_reset_events` — lịch sử thay (mốc)
+`id` · `channel_id`(FK) · `station_jig_id`(FK) · `pin_part_id`(FK) · `reset_at` · `baseline_count`(bigint) · `operator`(string?) · `source`(`estimate`|`client`|`web`) · `note` · `created_at`. Index (`channel_id`,`station_jig_id`,`pin_part_id`,`reset_at` desc).
 
-Index đề xuất thêm: `pcb_results(channel_id, inspect_time)` để đếm "lượt cắm từ `reset_at`" nhanh.
+Thêm index: `pcb_results(channel_id, inspect_time)`.
 
 ## 8. Tính toán phía server
 
-Cho mỗi (channel thuộc trạm, part trong BOM của trạm):
-- `lifetime` = `lifetime_override` của dòng BOM nếu có, ngược lại `pin_parts.default_lifetime`.
-- `last_reset` = `pin_reset_events` mới nhất của (channel, part) đó. Nếu **chưa có** → trạng thái `chưa thiết lập` (chờ lần reset đầu lập mốc); không dự báo.
-- `used` = `count(*)` của `pcb_results` với `channel_id` = jig và `inspect_time > last_reset.reset_at` (lọc timestamp hợp lệ).
-- `remaining` = `lifetime − used`.
-- `rate` = lượt cắm bình quân/ngày trong **14 ngày gần nhất** của channel đó.
-- `days_to_due` = `remaining / rate` (rate=0 → `null`, hiển thị "chưa đủ dữ liệu").
-- `due_date` = hôm nay + `days_to_due`.
-- `state`: `overdue` nếu `remaining ≤ 0`; `warn` nếu `0 < days_to_due ≤ 10`; `ok` còn lại; `unknown` nếu thiếu dữ liệu/chưa thiết lập.
+Đơn vị trạng thái = với mỗi `channel`, mỗi `station_jig` của trạm chứa channel, mỗi part trong BOM của jig đó.
 
-## 9. API backend (`/api/pin-maintenance`)
+- **Tập lượt cắm của món** (từ `pcb_results` của channel, luôn lọc timestamp hợp lệ):
+  - part trên **body** → **mọi** lượt cắm của channel.
+  - part trên **insert** → chỉ lượt cắm có model ∈ `station_jig_models` của insert, model suy từ `job_file`→`job_file_model_mappings.model_id`. (Lượt có job_file chưa map → không thuộc insert nào; ghi chú: nếu mapping thiếu sẽ đếm thiếu — cần map đủ job_file.)
+- `last_reset` = `pin_reset_events` mới nhất của (channel, jig, part). Chưa có → `Unknown`.
+- `lifetime` = override ?? default. `used` = |tập lượt cắm từ `last_reset.reset_at`|. `remaining` = lifetime − used.
+- `rate` = lượt cắm (cùng tập) 14 ngày gần nhất ÷ 14. `days_to_due` = remaining/rate (rate≤0 → null).
+- `state`: `overdue` nếu remaining≤0; `warn` nếu 0<days_to_due≤10; `unknown` nếu chưa reset / rate≤0; còn lại `ok` (dùng `PinMaintenanceMath.Evaluate`).
 
-- `POST /reset` — body `{ channelId, pinCode, operator?, note?, source }` → kiểm tra part thuộc BOM của trạm chứa channel, tạo event, tự tính `baseline_count`. Trả về trạng thái mới của món.
-- `GET /status` — query lọc `lineId/stationId/channelId/state` → danh sách các món mòn (channel × part trong BOM trạm) kèm used/remaining/rate/dueDate/daysToDue/state/lastReset/jig/line/station/models. Dùng cho page và cho client (lấy đúng các món của 1 jig).
-- `GET /history` — query lọc (line/station/channel/pinCode/khoảng ngày) → danh sách `pin_reset_events` đã join tên jig/line/station.
-- Master Data CRUD cho `pin_parts` (catalog: list/update lifetime).
-- Master Data CRUD cho `station_bom_items` (BOM theo trạm: thêm/bớt part, quantity, lifetime_override).
+## 9. Migration / bootstrap
 
-## 10. Frontend (page mới)
+Sau khi đã cấu hình jig/BOM/model-map và life-time: với mỗi (channel, jig, part) **chưa có** event thật, tính từ 2026-01-01 theo tập lượt cắm của món (body = toàn bộ; insert = theo model của insert): đánh số thứ tự theo thời gian, mốc crossing **bội số life-time cuối cùng** ≤ hiện tại cho ra `reset_at` ước tính + `baseline_count`; chèn `pin_reset_events` với `source='estimate'`. Lần reset thật đầu tiên (client/web) ghi đè. Idempotent (bỏ qua nếu đã có event của cặp đó).
 
-Thêm mục sidebar trong module giám sát (vd **"Bảo trì Pin Jig"**). Bố cục trên→dưới:
+## 10. API backend (`/api/pin-maintenance` + `/api/v1/...`)
+
+- `GET /status?lineId&stationId&channelId&state` → danh sách món (channel×jig×part) kèm used/remaining/rate/dueDate/daysToDue/state/lastReset/jigName/scope/line/station/models.
+- `POST /reset` body `{ channelId, stationJigId, pinCode, operator?, note?, source }` → validate part∈BOM(jig) và jig∈trạm(channel); tạo event; `baseline_count` = |tập lượt cắm hiện tại của món|; trả trạng thái mới. 400 nếu không hợp lệ.
+- `GET /history?lineId&stationId&channelId&pinCode&from&to` → `pin_reset_events` join tên.
+- Master Data CRUD: `pin_parts`; `station_jigs` (+ scope); `station_jig_models`; `station_jig_bom`.
+- `POST /bootstrap` → chạy bootstrap (mục 9). `POST /seed-jigs` → tạo scaffold body-jig + part cơ bản cho trạm trong phạm vi (mục 11).
+
+## 11. Seed/scaffold cấu hình
+
+Vì cấu trúc body/insert và vị trí fakra là tri thức hiện trường, KHÔNG suy tự động được đầy đủ. Seed tối thiểu: với mỗi station có channel & model_group∈{5,14}, tạo 1 `station_jigs` scope=`body` + 1 dòng BOM part cơ bản (`pin_main` cho trạm Main, `pin_nad` cho trạm NAD). Phần **insert, fakra, model→insert** do người dùng khai trong Master Data. (Các trạm ngoài BMW Wave: khai tay toàn bộ.)
+
+## 12. Frontend (page mới)
+
+Mục sidebar FCT "Bảo Trì Pin Jig" + mục Master Data "Cấu Hình Pin / BOM". Trang có tab:
+- **Theo dõi**: lọc Line/Trạm; khối ⛔ Quá hạn + 🟠 Sắp đến hạn ≤10 ngày; bảng mọi món (jig|scope|part|đã dùng|còn|rate|dự báo|state). Có nút reset thủ công (source=web).
+- **Lịch sử**: bảng `history`, phân biệt dòng `estimate` vs thật.
+- **Cấu hình**: `pin_parts` (life-time); theo trạm: khai `station_jigs` (body/insert), `station_jig_models` cho insert, `station_jig_bom`; nút "Seed scaffold" + "Chạy bootstrap".
 
 ```
-┌───────────────────────────────────────────────────────────────┐
-│  BẢO TRÌ PIN JIG                              [Line ▼][Trạm ▼] │
-├───────────────────────────────────────────────────────────────┤
-│  ⛔ QUÁ HẠN (n)        🟠 SẮP ĐẾN HẠN ≤10 NGÀY (n)             │
-│  ┌─────────────────┐   ┌─────────────────┐                     │
-│  │Line 3-2 RF5G     │   │Line 6-2 FID      │  (thẻ: jig, món,  │
-│  │K2 Jig 3 · pin main│  │Jig 4 · pin NAD   │   còn lại, dự báo  │
-│  │quá 4.200 lượt    │   │còn ~6 ngày       │   ngày đến hạn)    │
-│  └─────────────────┘   └─────────────────┘                     │
-├───────────────────────────────────────────────────────────────┤
-│  TRẠNG THÁI TẤT CẢ JIG   (bảng: jig|món|đã dùng|còn|rate|dự báo)│
-├───────────────────────────────────────────────────────────────┤
-│  LỊCH SỬ THAY  (bảng lọc: Ngày|Line|Trạm|Jig|Món|Người|Nguồn)  │
-└───────────────────────────────────────────────────────────────┘
+⛔ QUÁ HẠN (n)        🟠 SẮP ĐẾN HẠN ≤10 NGÀY (n)
+[thẻ: Line/Trạm · Jig(scope) · Part · còn lại / quá · dự báo ngày]
+──────────────────────────────────────────────
+BẢNG TẤT CẢ MÓN   | jig | scope | part | đã dùng | còn | rate/ngày | dự báo | state |
+──────────────────────────────────────────────
+LỊCH SỬ THAY      | Ngày | Line | Trạm | Jig | Part | Người | Nguồn(est/thật) |
 ```
 
-- Khối trên cùng = "cái đáy"/cảnh báo: quá hạn + sắp đến hạn ≤10 ngày.
-- Master Data: (1) catalog `pin_parts` (sửa life-time mặc định); (2) **BOM theo trạm** — chọn trạm, xem/sửa danh sách part (pin/fakra), quantity, lifetime_override.
+## 13. Backup_Log2 — thay thế chế độ cũ
 
-## 11. Backup_Log2 (client)
+**Gỡ:** đếm cục bộ (`PinCounts.Usage++` trong `LinkerKosanja` dòng ~101/~106), collection `GlobalPins`/`ModelPins`, lưu pin trong `ConfigService`, `PinEditWindow`, Add/Edit/Delete pin + `ByModel` trong `MainViewModel`.
 
-- Thêm UI nhỏ "Bảo trì Pin" cho **channel của chính instance** (đã biết `LogApiChannelId`).
-- Gọi `GET /status?channelId=<của mình>` để lấy đúng các món theo BOM của trạm + trạng thái → render **một nút cho mỗi món** trả về (không hard-code loại). Ví dụ trạm RF main trả về pin_main + fakra → hiện **[Thay pin main]** **[Thay fakra]**; trạm NAD trả về pin_nad → **[Thay pin NAD]**.
-- Bấm → xác nhận ("Xác nhận đã thay <món> cho jig này?") → `POST /reset` với `operator` lấy từ user hiện tại/cấu hình, `source=client`. Hiện toast kết quả + mốc mới.
-- Nếu offline/chưa resolve được channel → nút disabled, báo lý do.
+**Thêm/giữ (lấy từ server):**
+- Tab "Bảo Trì Pin": `GET /status?channelId=<của máy>` → hiển thị mỗi món (jig+part) 1 dòng trạng thái + nút **"Đã thay"** → `POST /reset` (source=client, operator=user Windows) → reload.
+- **Giữ cảnh báo tại máy**: poll `/status` định kỳ; khi món `warn`/`overdue` thì popup cảnh báo ngay tại máy (giữ UX cũ), nhưng dựa trên trạng thái server, không đếm cục bộ.
 
-## 12. Trường hợp biên
+## 14. Trường hợp biên
 
-- Timestamp rác trong `pcb_results` → luôn lọc `inspect_time` trong khoảng hợp lệ (vd `>= '2020-01-01' AND < NOW() + 1 ngày`).
-- Channel chưa có event reset → `chưa thiết lập`; lần reset đầu lập mốc baseline.
-- `rate = 0` (jig vừa dừng chạy) → không dự báo, state `unknown`, vẫn hiển thị used/remaining.
-- Re-test tính là 1 lượt cắm (đồng ý) — đếm theo số bản ghi `pcb_results`.
-- Món không áp dụng cho jig (vd fakra ở Power) → không tạo, không hiển thị.
+- Timestamp rác → luôn lọc.
+- job_file chưa map model → lượt đó không vào insert nào (đếm thiếu cho insert) → cần map đủ; hiển thị cảnh báo "có job_file chưa map" ở tab cấu hình.
+- Channel/món chưa reset và chưa bootstrap → `unknown`.
+- rate=0 → không dự báo, `unknown` (nếu remaining>0), nhưng remaining vẫn hiện.
+- Reset part/jig không hợp lệ với channel → 400.
 
-## 13. Phần để lại cho người làm (builder)
+## 15. Phần để lại cho builder
 
-- Cách tối ưu đếm `used` (query có index vs. bảng counter duy trì) — chọn theo đo thực tế; bắt đầu bằng query + index `(channel_id, inspect_time)`.
-- Vị trí chính xác mục sidebar và style theo hệ thống hiện có.
-- Cách lấy `operator` ở Backup_Log2 (user Windows / cấu hình app).
-- Seed `pin_parts` 3 dòng mặc định (pin_main 20000 / fakra 70000 / pin_nad 100000) + seed `station_bom_items` theo rule mục 4 khi migrate.
+- Tối ưu query đếm per-model (join job_file_model_mappings) — bắt đầu bằng query có index, đo rồi tối ưu nếu cần.
+- Lấy `operator` ở Backup_Log2 = user Windows.
+- Vị trí/style mục sidebar theo hệ thống hiện có.
