@@ -256,3 +256,38 @@ select:focus, input:focus, textarea:focus {
   border-color: #3b82f6 !important;
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25) !important;
 }
+
+/* Pin maintenance controls */
+.input {
+  border: 1px solid var(--border-color);
+  border-radius: .6rem;
+  background: var(--bg-card);
+  padding: .45rem .6rem;
+  color: var(--text-main);
+  outline: none;
+  font-size: .875rem;
+}
+.input:focus { border-color: var(--primary); }
+.btn-secondary {
+  display: inline-flex; align-items: center; gap: .35rem;
+  padding: .45rem .75rem; border-radius: .6rem;
+  border: 1px solid var(--border-color); background: var(--bg-card);
+  color: var(--text-main); font-size: .8rem; font-weight: 600; cursor: pointer;
+}
+.btn-secondary:hover { background: var(--bg-card-hover); }
+.btn-secondary:disabled { opacity: .5; cursor: not-allowed; }
+.btn-primary {
+  display: inline-flex; align-items: center; gap: .35rem;
+  padding: .45rem .85rem; border-radius: .6rem; border: 1px solid transparent;
+  background: linear-gradient(90deg, #d97706, #ea580c);
+  color: #fff; font-size: .8rem; font-weight: 700; cursor: pointer;
+}
+.btn-primary:disabled { opacity: .5; cursor: not-allowed; }
+.btn-reset {
+  display: inline-flex; align-items: center; gap: .3rem;
+  padding: .3rem .6rem; border-radius: .5rem;
+  border: 1px solid var(--border-color); background: var(--bg-card);
+  color: var(--primary); font-size: .75rem; font-weight: 600;
+  cursor: pointer; white-space: nowrap;
+}
+.btn-reset:hover { background: #eff6ff; }

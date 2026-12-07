@@ -1,6 +1,6 @@
 import {
   Activity, BarChart3, Search, Gauge, ClipboardCheck, ShieldAlert, Terminal, Database,
-  Layers, Cpu, Radio, Box, Tag, FileText, Sliders, HardDrive, Building2, Monitor, List
+  Layers, Cpu, Radio, Box, Tag, FileText, Sliders, HardDrive, Building2, Monitor, List, Wrench
 } from 'lucide-react';
 
 // Modules shown as tiles on the home page. Each module has its own sidebar with its pages.
@@ -36,6 +36,7 @@ export const MODULES = [
         label: 'Vận hành',
         items: [
           { id: 'command', label: 'Điều Khiển Máy', icon: Terminal, color: 'text-amber-700', activeBg: 'from-amber-600 to-orange-600' },
+          { id: 'pin-maintenance', label: 'Bảo Trì Pin Jig', icon: Wrench, color: 'text-amber-700', activeBg: 'from-amber-600 to-orange-600' },
         ],
       },
     ],
@@ -89,6 +90,12 @@ export const MODULES = [
           { id: 'master/station-types', label: 'Station Types', icon: Sliders, color: 'text-teal-700', activeBg: 'from-teal-600 to-cyan-600', countKey: 'stationTypes' },
           { id: 'master/device-types', label: 'Device Types', icon: HardDrive, color: 'text-teal-700', activeBg: 'from-teal-600 to-cyan-600', countKey: 'deviceTypes' },
           { id: 'master/devices', label: 'Devices', icon: Cpu, color: 'text-teal-700', activeBg: 'from-teal-600 to-cyan-600', countKey: 'devices' },
+        ],
+      },
+      {
+        label: 'Bảo trì',
+        items: [
+          { id: 'pin-maintenance-config', label: 'Cấu Hình Pin / BOM', icon: Wrench, color: 'text-amber-700', activeBg: 'from-amber-600 to-orange-600' },
         ],
       },
     ],
