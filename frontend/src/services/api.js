@@ -164,6 +164,22 @@ export const CommandApi = {
   },
 };
 
+export const PinMaintenanceApi = {
+  getStatus: (params = {}) => api.get('/pin-maintenance/status', { params, timeout: 120000 }).then(res => res.data),
+  reset: (data) => api.post('/pin-maintenance/reset', data).then(res => res.data),
+  getHistory: (params = {}) => api.get('/pin-maintenance/history', { params }).then(res => res.data),
+  getParts: () => api.get('/pin-maintenance/parts').then(res => res.data),
+  updatePart: (id, data) => api.put(`/pin-maintenance/parts/${id}`, data).then(res => res.data),
+  getStationJigs: (stationId) => api.get(`/pin-maintenance/stations/${stationId}/jigs`).then(res => res.data),
+  upsertJig: (data) => api.post('/pin-maintenance/jigs', data).then(res => res.data),
+  deleteJig: (id) => api.delete(`/pin-maintenance/jigs/${id}`).then(res => res.data),
+  setJigModels: (id, modelIds) => api.put(`/pin-maintenance/jigs/${id}/models`, modelIds).then(res => res.data),
+  upsertBom: (data) => api.post('/pin-maintenance/bom', data).then(res => res.data),
+  deleteBom: (id) => api.delete(`/pin-maintenance/bom/${id}`).then(res => res.data),
+  seedJigs: () => api.post('/pin-maintenance/seed-jigs').then(res => res.data),
+  bootstrap: () => api.post('/pin-maintenance/bootstrap', null, { timeout: 600000 }).then(res => res.data),
+};
+
 export const ImprovementApi = {
   getTopDefects: (startDate, endDate, limit = 5) => api.get('/improvements/top-defects', { params: { startDate, endDate, limit } }).then(res => res.data),
   list: (status = null) => api.get('/improvements', { params: { status } }).then(res => res.data),

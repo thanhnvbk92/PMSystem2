@@ -13,6 +13,7 @@ import InvalidPcbResults from './components/InvalidPcbResults';
 import Home from './components/Home';
 import PcMonitor from './components/PcMonitor';
 import DiskCleanup from './components/DiskCleanup';
+import PinMaintenance from './components/PinMaintenance';
 import { HOME_TAB, moduleOfTab, itemOfTab, normalizeTab } from './modules';
 import { MasterDataApi, ProductionApi } from './services/api';
 import { initSignalR } from './services/signalr';
@@ -510,6 +511,17 @@ export default function App() {
               stations={stations}
               channels={channels}
               onRefreshMasterData={loadMasterData}
+            />
+          )}
+
+          {(activeTab === 'pin-maintenance' || activeTab === 'pin-maintenance-config') && (
+            <PinMaintenance
+              initialTab={activeTab === 'pin-maintenance-config' ? 'config' : 'monitor'}
+              lines={lines}
+              stations={stations}
+              channels={channels}
+              models={models}
+              onRefresh={loadMasterData}
             />
           )}
 
