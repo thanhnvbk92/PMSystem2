@@ -136,3 +136,65 @@ CREATE INDEX IF NOT EXISTS idx_pcb_results_pid ON pcb_results(pid);
 CREATE INDEX IF NOT EXISTS idx_pcb_results_inspect_time ON pcb_results(inspect_time DESC);
 CREATE INDEX IF NOT EXISTS idx_pcb_results_channel_id ON pcb_results(channel_id);
 CREATE INDEX IF NOT EXISTS idx_test_steps_pcb_result_id ON test_steps(pcb_result_id);
+
+-- 3. Pin / Fakra Maintenance
+CREATE TABLE IF NOT EXISTS pin_parts (
+    id SERIAL PRIMARY KEY,
+    code VARCHAR(50) NOT NULL UNIQUE,
+    name VARCHAR(100) NOT NULL,
+    category VARCHAR(20) NOT NULL DEFAULT 'pin',
+    default_lifetime INT NOT NULL DEFAULT 0,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS station_jigs (
+    id BIGSERIAL PRIMARY KEY,
+    station_id INT NOT NULL REFERENCES stations(id) ON DELETE CASCADE,
+    name VARCHAR(100) NOT NULL,
+    scope VARCHAR(20) NOT NULL DEFAULT 'body',
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    note TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT UX_station_jigs_station_name UNIQUE (station_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS station_jig_models (
+    id BIGSERIAL PRIMARY KEY,
+    station_jig_id BIGINT NOT NULL REFERENCES station_jigs(id) ON DELETE CASCADE,
+    model_id INT NOT NULL REFERENCES models(id) ON DELETE CASCADE,
+    CONSTRAINT UX_station_jig_models UNIQUE (station_jig_id, model_id)
+);
+
+CREATE TABLE IF NOT EXISTS station_jig_bom (
+    id BIGSERIAL PRIMARY KEY,
+    station_jig_id BIGINT NOT NULL REFERENCES station_jigs(id) ON DELETE CASCADE,
+    pin_part_id INT NOT NULL REFERENCES pin_parts(id),
+    quantity INT NOT NULL DEFAULT 1,
+    lifetime_override INT,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    note TEXT,
+    CONSTRAINT UX_station_jig_bom UNIQUE (station_jig_id, pin_part_id)
+);
+
+CREATE TABLE IF NOT EXISTS pin_reset_events (
+    id BIGSERIAL PRIMARY KEY,
+    channel_id INT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+    station_jig_id BIGINT NOT NULL REFERENCES station_jigs(id) ON DELETE CASCADE,
+    pin_part_id INT NOT NULL REFERENCES pin_parts(id),
+    reset_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    baseline_count BIGINT NOT NULL DEFAULT 0,
+    operator VARCHAR(120),
+    source VARCHAR(20) NOT NULL DEFAULT 'web',
+    note TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS IX_pin_reset_events_item_time
+    ON pin_reset_events (channel_id, station_jig_id, pin_part_id, reset_at);
+CREATE INDEX IF NOT EXISTS IX_pcb_results_channel_inspect ON pcb_results (channel_id, inspect_time);
+
+INSERT INTO pin_parts (code, name, category, default_lifetime) VALUES
+    ('pin_main', 'Pin main', 'pin', 20000),
+    ('fakra', 'Fakra main', 'fakra', 70000),
+    ('pin_nad', 'Pin NAD', 'pin', 100000)
+ON CONFLICT (code) DO NOTHING;

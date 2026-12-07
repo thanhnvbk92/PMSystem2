@@ -34,6 +34,11 @@ namespace PMSystem2.Api.Data
         public DbSet<MachineStatusEntry> MachineStatus => Set<MachineStatusEntry>();
         public DbSet<AppSetting> AppSettings => Set<AppSetting>();
         public DbSet<DiskCleanupReportEntry> DiskCleanupReports => Set<DiskCleanupReportEntry>();
+        public DbSet<PinPart> PinParts => Set<PinPart>();
+        public DbSet<StationJig> StationJigs => Set<StationJig>();
+        public DbSet<StationJigModel> StationJigModels => Set<StationJigModel>();
+        public DbSet<StationJigBom> StationJigBom => Set<StationJigBom>();
+        public DbSet<PinResetEvent> PinResetEvents => Set<PinResetEvent>();
 
         public override int SaveChanges(bool acceptAllChangesOnSuccess)
         {
@@ -189,6 +194,46 @@ namespace PMSystem2.Api.Data
                 .HasIndex(x => new { x.Status, x.LastSeenAt });
             modelBuilder.Entity<PcbAnalyticsDaily>().HasKey(x => new
                 { x.BucketDate, x.StationId, x.ChannelId, x.Result, x.ErrorCode, x.JobFile, x.ModelId });
+
+            // Pin/Fakra maintenance
+            modelBuilder.Entity<PinPart>().HasIndex(p => p.Code).IsUnique();
+
+            modelBuilder.Entity<StationJig>()
+                .HasOne(j => j.Station).WithMany()
+                .HasForeignKey(j => j.StationId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<StationJig>()
+                .HasIndex(j => new { j.StationId, j.Name }).IsUnique();
+
+            modelBuilder.Entity<StationJigModel>()
+                .HasOne(m => m.StationJig).WithMany(j => j.Models)
+                .HasForeignKey(m => m.StationJigId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<StationJigModel>()
+                .HasOne(m => m.Model).WithMany()
+                .HasForeignKey(m => m.ModelId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<StationJigModel>()
+                .HasIndex(m => new { m.StationJigId, m.ModelId }).IsUnique();
+
+            modelBuilder.Entity<StationJigBom>()
+                .HasOne(b => b.StationJig).WithMany(j => j.Bom)
+                .HasForeignKey(b => b.StationJigId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<StationJigBom>()
+                .HasOne(b => b.PinPart).WithMany()
+                .HasForeignKey(b => b.PinPartId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<StationJigBom>()
+                .HasIndex(b => new { b.StationJigId, b.PinPartId }).IsUnique();
+
+            modelBuilder.Entity<PinResetEvent>()
+                .HasOne(e => e.Channel).WithMany()
+                .HasForeignKey(e => e.ChannelId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<PinResetEvent>()
+                .HasOne(e => e.StationJig).WithMany()
+                .HasForeignKey(e => e.StationJigId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<PinResetEvent>()
+                .HasOne(e => e.PinPart).WithMany()
+                .HasForeignKey(e => e.PinPartId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<PinResetEvent>()
+                .HasIndex(e => new { e.ChannelId, e.StationJigId, e.PinPartId, e.ResetAt })
+                .HasDatabaseName("IX_pin_reset_events_item_time");
         }
     }
 }
