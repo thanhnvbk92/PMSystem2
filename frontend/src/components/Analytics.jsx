@@ -68,6 +68,12 @@ const getLineContributionColor = (lineName, fallbackIndex) =>
   LINE_CONTRIBUTION_COLOR_BY_NAME[String(lineName || '').trim().toLowerCase()]
   || LINE_CONTRIBUTION_COLORS[fallbackIndex % LINE_CONTRIBUTION_COLORS.length];
 
+const toDateInputValue = (date) => {
+  const d = new Date(date);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+
 function Analytics({ lines, stations, channels = [], startDate, endDate, onFilterChange, initialFilters = null }) {
   const biRequestRef = useRef(0);
   // Global BI Filter States
@@ -80,6 +86,8 @@ function Analytics({ lines, stations, channels = [], startDate, endDate, onFilte
   const [selectedJobFile, setSelectedJobFile] = useState('');
   const [selectedHours, setSelectedHours] = useState(24);
   const [selectedTimePreset, setSelectedTimePreset] = useState('24h');
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
   const [selectedTimeWindow, setSelectedTimeWindow] = useState(initialFilters?.start && initialFilters?.end ? {
     start: new Date(initialFilters.start),
     end: new Date(initialFilters.end),
@@ -132,7 +140,8 @@ function Analytics({ lines, stations, channels = [], startDate, endDate, onFilte
   const selectedTimePresetLabel = ({
     '12h': '12 giờ gần nhất', '24h': '24 giờ gần nhất', '48h': '48 giờ gần nhất',
     today: 'Hôm nay', 'this-month': 'Tháng này', 'this-year': 'Năm nay',
-    'last-12-months': '12 tháng gần nhất', 'last-5-years': '5 năm gần nhất'
+    'last-12-months': '12 tháng gần nhất', 'last-5-years': '5 năm gần nhất',
+    custom: selectedTimeWindow ? selectedTimeWindow.label : 'Tùy chọn'
   })[selectedTimePreset] || `${selectedHours} giờ`;
 
   // BI Data State from backend API getBiMatrix
@@ -218,7 +227,31 @@ function Analytics({ lines, stations, channels = [], startDate, endDate, onFilte
     setSelectedJobFile(val && val === selectedJobFile ? '' : val);
   };
 
+  const applyCustomWindow = (fromStr, toStr) => {
+    if (!fromStr || !toStr) return;
+    let start = new Date(`${fromStr}T00:00:00`);
+    let end = new Date(`${toStr}T23:59:59.999`);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return;
+    if (end < start) { start = new Date(`${toStr}T00:00:00`); end = new Date(`${fromStr}T23:59:59.999`); }
+    const label = `${start.toLocaleDateString('vi-VN')} → ${end.toLocaleDateString('vi-VN')}`;
+    setSelectedTimeWindow({ start, end, label });
+    setSelectedHours(Math.max(1, Math.ceil((end.getTime() - start.getTime()) / 3600000)));
+  };
+
   const handleTimePresetChange = (preset) => {
+    if (preset === 'custom') {
+      const base = new Date();
+      const begin = new Date(base.getFullYear(), base.getMonth(), base.getDate() - 6);
+      const fromStr = customFrom || toDateInputValue(begin);
+      const toStr = customTo || toDateInputValue(base);
+      setSelectedTimePreset('custom');
+      setCustomFrom(fromStr);
+      setCustomTo(toStr);
+      applyCustomWindow(fromStr, toStr);
+      setSelectedErrorCode('');
+      setSelectedJobFile('');
+      return;
+    }
     const now = new Date();
     let start;
     switch (preset) {
@@ -250,6 +283,8 @@ function Analytics({ lines, stations, channels = [], startDate, endDate, onFilte
     setSelectedHours(24);
     setSelectedTimePreset('24h');
     setSelectedTimeWindow(null);
+    setCustomFrom('');
+    setCustomTo('');
     if (onFilterChange) onFilterChange(null, null, null, null);
   };
 
@@ -699,9 +734,31 @@ function Analytics({ lines, stations, channels = [], startDate, endDate, onFilte
                 <option value="last-12-months">12 Tháng Gần Nhất</option>
                 <option value="last-5-years">5 Năm Gần Nhất</option>
               </optgroup>
+              <optgroup label="Tùy chọn">
+                <option value="custom">Từ ngày → đến ngày…</option>
+              </optgroup>
             </select>
-            <div className="mt-1 truncate text-[9px] font-mono text-cyan-700" title={analyticsRange.label}>
-              {analyticsRange.label}
+            {selectedTimePreset === 'custom' && (
+              <div className="mt-1.5 flex items-center gap-1">
+                <input
+                  type="date"
+                  value={customFrom}
+                  max={customTo || undefined}
+                  onChange={(e) => { setCustomFrom(e.target.value); applyCustomWindow(e.target.value, customTo); }}
+                  className="w-full bg-slate-50/90 border border-slate-300 rounded-lg px-2 py-1 text-[11px] text-slate-900 focus:outline-none focus:border-purple-500 font-mono"
+                />
+                <span className="text-slate-400 text-[11px]">→</span>
+                <input
+                  type="date"
+                  value={customTo}
+                  min={customFrom || undefined}
+                  onChange={(e) => { setCustomTo(e.target.value); applyCustomWindow(customFrom, e.target.value); }}
+                  className="w-full bg-slate-50/90 border border-slate-300 rounded-lg px-2 py-1 text-[11px] text-slate-900 focus:outline-none focus:border-purple-500 font-mono"
+                />
+              </div>
+            )}
+            <div className="mt-1 truncate text-[9px] font-mono text-cyan-700" title={selectedTimePreset === 'custom' && selectedTimeWindow ? selectedTimeWindow.label : analyticsRange.label}>
+              {selectedTimePreset === 'custom' && selectedTimeWindow ? selectedTimeWindow.label : analyticsRange.label}
             </div>
           </div>
         </div>
