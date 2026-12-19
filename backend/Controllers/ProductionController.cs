@@ -434,5 +434,20 @@ namespace PMSystem2.Api.Controllers
         {
             return Ok(await _pcbService.GetBiMatrixAsync(lineId, stationId, channelId, modelId, errorCode, jobFile, startDate, endDate, hours));
         }
+
+        [HttpGet("stats/bi-matrix-ntf")]
+        public async Task<ActionResult<BiAnalyticsMatrixDto>> GetNtfMatrix(
+            [FromQuery] int? lineId = null,
+            [FromQuery] int? stationId = null,
+            [FromQuery] int? channelId = null,
+            [FromQuery] int? modelId = null,
+            [FromQuery] string? errorCode = null,
+            [FromQuery] string? jobFile = null,
+            [FromQuery] DateTime? startDate = null,
+            [FromQuery] DateTime? endDate = null,
+            [FromQuery] int hours = 24)
+        {
+            return Ok(await _pcbService.GetNtfMatrixAsync(lineId, stationId, channelId, modelId, errorCode, jobFile, startDate, endDate, hours));
+        }
     }
 }

@@ -88,6 +88,7 @@ function Analytics({ lines, stations, channels = [], startDate, endDate, onFilte
   const [selectedTimePreset, setSelectedTimePreset] = useState('24h');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
+  const [qualityMode, setQualityMode] = useState('retest'); // 'retest' | 'ntf'
   const [selectedTimeWindow, setSelectedTimeWindow] = useState(initialFilters?.start && initialFilters?.end ? {
     start: new Date(initialFilters.start),
     end: new Date(initialFilters.end),
@@ -164,7 +165,8 @@ function Analytics({ lines, stations, channels = [], startDate, endDate, onFilte
       const errCode = selectedErrorCode || null;
       const job = selectedJobFile || null;
 
-      const data = await ProductionApi.getBiMatrix(
+      const apiFn = qualityMode === 'ntf' ? ProductionApi.getNtfMatrix : ProductionApi.getBiMatrix;
+      const data = await apiFn(
         lineId, stationId, channelId, modelId, errCode, job,
         toFactoryClockIso(selectedTimeWindow?.start || analyticsRange.start),
         toFactoryClockIso(selectedTimeWindow?.end || analyticsRange.end),
@@ -183,7 +185,7 @@ function Analytics({ lines, stations, channels = [], startDate, endDate, onFilte
 
   useEffect(() => {
     fetchBiMatrix();
-  }, [selectedLine, selectedStation, selectedChannel, selectedModel, selectedErrorCode, selectedJobFile, selectedHours, selectedTimePreset, selectedTimeWindow, analyticsRange]);
+  }, [selectedLine, selectedStation, selectedChannel, selectedModel, selectedErrorCode, selectedJobFile, selectedHours, selectedTimePreset, selectedTimeWindow, analyticsRange, qualityMode]);
 
   const handleLineChange = (val) => {
     const nextValue = val && String(val) === String(selectedLine) ? '' : val;
@@ -632,6 +634,25 @@ function Analytics({ lines, stations, channels = [], startDate, endDate, onFilte
 
       {/* GLOBAL POWER BI FILTER CONTROL PANEL */}
       <div className="glass-panel p-4 w-full space-y-3">
+        {/* Quality mode: Retest vs NTF */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[10px] uppercase font-bold text-slate-600">Chế độ</span>
+          <div className="inline-flex rounded-xl border border-slate-300 bg-slate-50/90 p-0.5">
+            {[['retest', 'Retest'], ['ntf', 'NTF']].map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setQualityMode(val)}
+                className={`px-3 py-1 text-xs font-bold rounded-lg transition ${qualityMode === val ? 'bg-purple-600 text-white shadow' : 'text-slate-600 hover:text-slate-900'}`}
+              >{label}</button>
+            ))}
+          </div>
+          <span className="text-[10px] text-slate-500">
+            {qualityMode === 'ntf'
+              ? 'NTF: PCB (theo PID + Trạm) từng NG ít nhất 1 lần trong kỳ; breakdown Máy = jig của lần NG đầu.'
+              : 'Retest: đếm mọi lượt test.'}
+          </span>
+        </div>
         {/* Filter Dropdowns Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
           {/* 1. Line Filter */}

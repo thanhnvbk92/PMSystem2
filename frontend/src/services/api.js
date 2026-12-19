@@ -90,6 +90,8 @@ export const ProductionApi = {
     api.get('/production/stats/defect-pareto', { params: { lineId, stationId, startDate, endDate } }).then(res => res.data),
   getBiMatrix: (lineId = null, stationId = null, channelId = null, modelId = null, errorCode = null, jobFile = null, startDate = null, endDate = null, hours = 24) =>
     api.get('/production/stats/bi-matrix', { params: { lineId, stationId, channelId, modelId, errorCode, jobFile, startDate, endDate, hours } }).then(res => res.data),
+  getNtfMatrix: (lineId = null, stationId = null, channelId = null, modelId = null, errorCode = null, jobFile = null, startDate = null, endDate = null, hours = 24) =>
+    api.get('/production/stats/bi-matrix-ntf', { params: { lineId, stationId, channelId, modelId, errorCode, jobFile, startDate, endDate, hours } }).then(res => res.data),
   submitPcb: (data) => api.post('/production/submit', data).then(res => res.data),
   getExportCount: (lineId = null, stationId = null, searchPid = null, searchFid = null, searchError = null, resultFilter = null, startDate = null, endDate = null, lineIds = null, stationIds = null, channelIds = null) =>
     api.get('/production/export-count', { params: { lineId, stationId, searchPid, searchFid, searchError, resultFilter, startDate, endDate, lineIds: lineIds?.join?.(','), stationIds: stationIds?.join?.(','), channelIds: channelIds?.join?.(',') } }).then(res => res.data),

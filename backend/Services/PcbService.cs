@@ -28,6 +28,7 @@ namespace PMSystem2.Api.Services
         Task<DashboardWorstDto> GetDashboardWorstAsync(int? lineId, DateTime? startDate, DateTime? endDate, int top = 5);
         Task<List<DefectParetoStatDto>> GetDefectParetoAsync(int? lineId = null, int? stationId = null, DateTime? startDate = null, DateTime? endDate = null);
         Task<BiAnalyticsMatrixDto> GetBiMatrixAsync(int? lineId = null, int? stationId = null, int? channelId = null, int? modelId = null, string? errorCode = null, string? jobFile = null, DateTime? startDate = null, DateTime? endDate = null, int hours = 24);
+        Task<BiAnalyticsMatrixDto> GetNtfMatrixAsync(int? lineId = null, int? stationId = null, int? channelId = null, int? modelId = null, string? errorCode = null, string? jobFile = null, DateTime? startDate = null, DateTime? endDate = null, int hours = 24);
         Task<List<CpkStepOptionDto>> GetCpkStepsAsync(int channelId);
         Task<List<CpkStepOptionDto>> GetStationCpkStepsAsync(int stationId);
         Task<CpkAnalysisDto> GetCpkAnalysisAsync(int channelId, int stepNumber, string stepName, string? jobFile, int limit = 50, bool forceRefresh = false);
