@@ -41,7 +41,7 @@ export default function ChatBubble({ activeTab }) {
         <div className="fixed bottom-24 right-6 z-50 w-[380px] max-w-[calc(100vw-2rem)] h-[520px] max-h-[calc(100vh-8rem)] flex flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
           <div className="flex items-center gap-2 px-3 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 text-white">
             <img src={assistantAvatar} alt="" className="w-7 h-7 rounded-full ring-1 ring-white/70" />
-            <span className="flex-1 text-sm font-semibold">PM - Trợ lý</span>
+            <span className="flex-1 text-sm font-semibold">Mai – Trợ lý PM</span>
             <button type="button" onClick={() => remember(null)} title="Cuộc mới" className="p-1 rounded hover:bg-white/20"><Plus className="w-4 h-4" /></button>
             <button type="button" onClick={expand} title="Mở trang Trợ lý" className="p-1 rounded hover:bg-white/20"><Maximize2 className="w-4 h-4" /></button>
             <button type="button" onClick={() => setOpen(false)} title="Đóng" className="p-1 rounded hover:bg-white/20"><X className="w-4 h-4" /></button>
@@ -51,7 +51,7 @@ export default function ChatBubble({ activeTab }) {
           </div>
         </div>
       )}
-      <button type="button" onClick={() => setOpen(o => !o)} title="Trợ lý AI"
+      <button type="button" onClick={() => setOpen(o => !o)} title="Mai – Trợ lý AI"
         className="fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full overflow-hidden bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-lg ring-2 ring-white flex items-center justify-center hover:scale-105 transition-transform">
         {open ? <X className="w-6 h-6" /> : <img src={assistantAvatar} alt="" className="w-full h-full" />}
       </button>
