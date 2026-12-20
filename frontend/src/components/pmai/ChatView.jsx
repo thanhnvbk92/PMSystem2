@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Bot, Check, Copy, Database, Loader2, MessageCircle, Paperclip, RotateCcw, Send, Square, X } from 'lucide-react';
 import Markdown from './Markdown';
 import useConversation from './useConversation';
-import { MAX_IMAGES, pickImages } from './chatUtils';
+import { createIdGuard, MAX_IMAGES, pickImages } from './chatUtils';
 import { PmaiApi, encodeImage } from '../../services/pmai';
 
 /** Ảnh trong tin của người dùng: ảnh vừa gửi (preview data URL) hoặc ảnh đã lưu (id → PM-AI). */
@@ -68,20 +68,32 @@ export default function ChatView({ conversationId, mode, compact = false, onChan
   const endRef = useRef(null);
   const fileRef = useRef(null);
 
+  const attachGuard = useRef(null);
+  if (!attachGuard.current) attachGuard.current = createIdGuard(conversationId);
+
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [messages]);
 
+  // Ảnh chờ gửi thuộc về cuộc đang mở: đổi cuộc thì bỏ (ảnh đang xử lý dở cũng không rơi sang cuộc khác).
+  useEffect(() => {
+    attachGuard.current.set(conversationId);
+    setAttachments([]);
+    setAttachError(null);
+    setEncoding(false);
+  }, [conversationId]);
+
   const addFiles = async (files) => {
+    const target = conversationId;
     const { accepted, error: pickError } = pickImages(attachments.length, files);
     setAttachError(pickError);
     if (!accepted.length) return;
     setEncoding(true);
     try {
       const encoded = await Promise.all(accepted.map(encodeImage));
-      setAttachments(prev => [...prev, ...encoded].slice(0, MAX_IMAGES));
+      attachGuard.current.ifCurrent(target, () => setAttachments(prev => [...prev, ...encoded].slice(0, MAX_IMAGES)));
     } catch {
-      setAttachError('Không đọc được ảnh');
+      attachGuard.current.ifCurrent(target, () => setAttachError('Không đọc được ảnh'));
     } finally {
-      setEncoding(false);
+      attachGuard.current.ifCurrent(target, () => setEncoding(false));
     }
   };
 
