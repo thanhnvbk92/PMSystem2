@@ -19,6 +19,8 @@ import AdminUsers from './components/AdminUsers';
 import AdminGroups from './components/AdminGroups';
 import AdminAudit from './components/AdminAudit';
 import ChatPage from './components/pmai/ChatPage';
+import ChatBubble from './components/pmai/ChatBubble';
+import ZaloSettings from './components/pmai/ZaloSettings';
 import { HOME_TAB, MODULES, moduleOfTab, itemOfTab, normalizeTab } from './modules';
 import { useAuth } from './auth/AuthContext';
 import { canOpenTab, canView, visibleModules } from './auth/permissions';
@@ -409,6 +411,7 @@ export default function App() {
   return (
     <div className="min-h-screen w-full bg-slate-50 text-slate-900 flex relative overflow-x-hidden">
       <GlobalLanguageTranslator language={language} />
+      <ChatBubble activeTab={activeTab} />
       {/* Sidebar Navigation: pages of the open module (none on the home page) */}
       {!isHome && (
         <Sidebar
@@ -564,6 +567,7 @@ export default function App() {
           {shownTab === 'admin/groups' && <AdminGroups />}
           {shownTab === 'admin/audit' && <AdminAudit />}
           {shownTab === 'pmai/chat' && <ChatPage />}
+          {shownTab === 'pmai/zalo' && <ZaloSettings />}
         </main>
 
         {/* Footer */}
