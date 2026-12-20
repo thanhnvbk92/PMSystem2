@@ -87,7 +87,7 @@ public sealed class AccessMiddleware(
             var service = PermissionSet.Create(false, "screen",
                 auth.CurrentValue.ServiceViewPermissions.Select(k => (k, PermLevel.View)));
             ctx.Items[AuthHttp.ItemPermissions] = service;
-            if (IsAllowed(ctx, meta, service, isPublic: out _)) await next(ctx);
+            if (IsAllowed(ctx, meta, service, isService: true)) await next(ctx);
             else await WriteErrorAsync(ctx, 403, "forbidden");
             return;
         }
@@ -123,7 +123,7 @@ public sealed class AccessMiddleware(
         ctx.Items[AuthHttp.ItemPermissions] = perms;
 
         // Đường dẫn tự phục vụ: mọi người đã đăng nhập (kể cả nhóm chưa có quyền trang nào).
-        if (isSelfService || IsAllowed(ctx, meta, perms, out _)) await next(ctx);
+        if (isSelfService || IsAllowed(ctx, meta, perms, isService: false)) await next(ctx);
         else await WriteErrorAsync(ctx, 403, "forbidden");
     }
 
@@ -131,20 +131,19 @@ public sealed class AccessMiddleware(
     public static object? RuleOf(EndpointMetadataCollection? meta) =>
         meta?.LastOrDefault(m => m is RequirePermissionAttribute or RequireLoginAttribute or PublicApiAttribute);
 
-    private static bool IsAllowed(HttpContext ctx, EndpointMetadataCollection? meta, PermissionSet perms, out bool isPublic)
+    private static bool IsAllowed(HttpContext ctx, EndpointMetadataCollection? meta, PermissionSet perms, bool isService)
     {
-        isPublic = false;
         if (meta == null)
         {
-            // Không có endpoint: file tĩnh ảnh cải tiến cần quyền Xem trang cải tiến; còn lại (swagger, ...) chỉ admin.
-            return ctx.Request.Path.StartsWithSegments("/uploads")
-                ? perms.Has("improvements", PermLevel.View)
-                : perms.IsAdmin;
+            // Không có endpoint: ảnh cải tiến cần Xem trang cải tiến; swagger: admin hoặc khóa dịch vụ
+            // (PM-AI đọc swagger.json để phát hiện API mới); còn lại chỉ admin.
+            if (ctx.Request.Path.StartsWithSegments("/uploads")) return perms.Has("improvements", PermLevel.View);
+            if (ctx.Request.Path.StartsWithSegments("/swagger")) return perms.IsAdmin || isService;
+            return perms.IsAdmin;
         }
         switch (RuleOf(meta))
         {
             case PublicApiAttribute:
-                isPublic = true;
                 return true;
             case RequirePermissionAttribute rp:
                 return perms.HasAny(rp.Level, rp.Keys);

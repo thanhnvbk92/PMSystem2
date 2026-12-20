@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using PMSystem2.Api.Hubs;
 using PMSystem2.Api.Services;
+using PMSystem2.Api.Auth;
 
 namespace PMSystem2.Api.Controllers;
 
@@ -38,6 +39,7 @@ public sealed class LogShareController : ControllerBase
         _logger = logger;
     }
 
+    [RequirePermission(PermLevel.Edit, Permissions.MachineControl)]
     [HttpPost("share-log-folders")]
     public async Task<IActionResult> ShareLogFolders([FromBody] ShareLogFoldersRequest request)
     {

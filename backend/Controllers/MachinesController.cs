@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using PMSystem2.Api.Data;
 using PMSystem2.Api.Hubs;
 using PMSystem2.Api.Services;
+using PMSystem2.Api.Auth;
 
 namespace PMSystem2.Api.Controllers;
 
@@ -63,6 +64,7 @@ public sealed class MachinesController : ControllerBase
     }
 
     /// <summary>What assigning the PC to the channel would move (shown in the dialog before confirming).</summary>
+    [RequirePermission(PermLevel.View, "pc-list", "pc-overview")]
     [HttpGet("{mac}/assign-preview")]
     public async Task<IActionResult> AssignPreview(string mac, [FromQuery] int channelId)
     {
@@ -92,6 +94,7 @@ public sealed class MachinesController : ControllerBase
     /// real channel (the server would block the PC on an IP conflict).
     /// Backup_Log2 takes the new channel when it starts (restart it after this call).
     /// </summary>
+    [RequirePermission(PermLevel.Edit, Permissions.MachineControl)]
     [HttpPost("{mac}/assign")]
     public async Task<IActionResult> AssignToChannel(string mac, [FromBody] AssignChannelRequest request)
     {
@@ -173,6 +176,7 @@ public sealed class MachinesController : ControllerBase
     }
 
     /// <summary>The standard version is always the highest version the PCs report (no manual value).</summary>
+    [RequirePermission(PermLevel.View, "pc-overview", "pc-list", "pc-disk-cleanup", "command")]
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
@@ -199,15 +203,20 @@ public sealed class MachinesController : ControllerBase
     /// Server clock with its offset ("2026-11-20T07:00:00+07:00"). Backup_Log2 sets the PC clock to this
     /// wall clock (07:00) at start-up and on the time.sync command, keeping the PC time zone.
     /// </summary>
+    [MachineApi]
+    [RequireLogin]
     [HttpGet("time")]
     public IActionResult GetTime() => Ok(new { serverTime = DateTimeOffset.Now });
 
     /// <summary>Standard version (highest version the PCs report).</summary>
+    [MachineApi]
+    [RequireLogin]
     [HttpGet("standard-version")]
     public async Task<IActionResult> GetStandardVersion() =>
         Ok(new { version = LatestReportedVersion(await _machines.GetAllAsync()) });
 
     /// <summary>Removes a PC that is no longer used (it comes back by itself if it connects again).</summary>
+    [RequirePermission(PermLevel.Edit, Permissions.MachineControl)]
     [HttpDelete("{mac}")]
     public async Task<IActionResult> Delete(string mac) =>
         await _machines.DeleteAsync(mac) > 0 ? Ok(new { deleted = true }) : NotFound();

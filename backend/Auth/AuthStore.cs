@@ -587,7 +587,7 @@ public sealed class AuthStore(NpgsqlDataSource ds, TimeProvider clock)
     }
 
     private static string Summary(IReadOnlyDictionary<string, PermLevel> grants) =>
-        Truncate(string.Join(", ", grants.OrderBy(g => g.Key).Select(g => $"{g.Key}:{(g.Value == PermLevel.Edit ? "sửa" : "xem")}")), 1000);
+        Truncate(string.Join(", ", grants.OrderBy(g => g.Key).Select(g => $"{g.Key}:{(g.Value == PermLevel.Edit ? "sửa" : "xem")}")), 1000)!;
 
     private static PermLevel ParseLevel(string s) => s == "edit" ? PermLevel.Edit : PermLevel.View;
 

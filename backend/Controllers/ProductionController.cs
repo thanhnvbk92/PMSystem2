@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Mvc;
 using PMSystem2.Api.Models;
 using PMSystem2.Api.Services;
+using PMSystem2.Api.Auth;
 
 namespace PMSystem2.Api.Controllers
 {
@@ -68,6 +69,7 @@ namespace PMSystem2.Api.Controllers
         /// High-throughput PCB inspection ingestion endpoint.
         /// Called by AOI / SPI / X-Ray machine stations.
         /// </summary>
+        [MachineApi]
         [HttpPost("submit")]
         public async Task<ActionResult<PcbResultDto>> Submit([FromBody] SubmitPcbRequest req)
         {
@@ -116,6 +118,7 @@ namespace PMSystem2.Api.Controllers
         /// Lets a collector skip records that are already stored (same PID, start time,
         /// Channel and an equal-or-better result) before it resends them.
         /// </summary>
+        [MachineApi]
         [HttpPost("existing")]
         public async Task<ActionResult<List<ExistingPcbKey>>> Existing([FromBody] List<ExistingPcbQuery> keys)
         {
@@ -127,6 +130,7 @@ namespace PMSystem2.Api.Controllers
         /// <summary>
         /// Batch PCB inspection ingestion endpoint.
         /// </summary>
+        [MachineApi]
         [HttpPost("submit_batch")]
         public async Task<IActionResult> SubmitBatch([FromBody] List<SubmitPcbRequest> requests)
         {
@@ -240,6 +244,7 @@ namespace PMSystem2.Api.Controllers
             return false;
         }
 
+        [RequirePermission(PermLevel.View, "cpk")]
         [HttpGet("cpk/steps")]
         public async Task<ActionResult<List<CpkStepOptionDto>>> GetCpkSteps([FromQuery] int channelId)
         {
@@ -247,6 +252,7 @@ namespace PMSystem2.Api.Controllers
             return Ok(await _pcbService.GetCpkStepsAsync(channelId));
         }
 
+        [RequirePermission(PermLevel.View, "cpk")]
         [HttpGet("cpk/station-steps")]
         public async Task<ActionResult<List<CpkStepOptionDto>>> GetStationCpkSteps([FromQuery] int stationId)
         {
@@ -254,6 +260,7 @@ namespace PMSystem2.Api.Controllers
             return Ok(await _pcbService.GetStationCpkStepsAsync(stationId));
         }
 
+        [RequirePermission(PermLevel.View, "cpk")]
         [HttpGet("cpk")]
         public async Task<ActionResult<CpkAnalysisDto>> GetCpk(
             [FromQuery] int channelId,
@@ -267,12 +274,14 @@ namespace PMSystem2.Api.Controllers
             return Ok(await _pcbService.GetCpkAnalysisAsync(channelId, stepNumber, stepName, jobFile, limit));
         }
 
+        [RequirePermission(PermLevel.View, "cpk")]
         [HttpGet("cpk/overview")]
         public async Task<ActionResult<List<CpkCacheOverviewDto>>> GetCpkOverview()
         {
             return Ok(await _pcbService.GetCpkOverviewAsync());
         }
 
+        [RequirePermission(PermLevel.View, "cpk")]
         [HttpGet("cpk/report")]
         public async Task<IActionResult> ExportCpkReport(CancellationToken cancellationToken)
         {
@@ -282,6 +291,7 @@ namespace PMSystem2.Api.Controllers
                 $"CPK_Report_All_{reportTime:yyyyMMdd_HHmmss}.xlsx");
         }
 
+        [RequirePermission(PermLevel.View, "dashboard", "analytics", "pcb-search")]
         [HttpGet("latest")]
         public async Task<ActionResult<List<PcbResultDto>>> GetLatest(
             [FromQuery] int limit = 100,
@@ -303,6 +313,7 @@ namespace PMSystem2.Api.Controllers
         /// <summary>
         /// Get matching total record count for CSV export filtering.
         /// </summary>
+        [RequirePermission(PermLevel.View, "analytics", "pcb-search")]
         [HttpGet("export-count")]
         public async Task<ActionResult<int>> GetExportCount(
             [FromQuery] int? lineId = null,
@@ -325,6 +336,7 @@ namespace PMSystem2.Api.Controllers
         /// Export filtered PCB inspection data to a formatted CSV file.
         /// If limit is omitted or null, exports all matching records without restriction.
         /// </summary>
+        [RequirePermission(PermLevel.View, "analytics", "pcb-search")]
         [HttpGet("export-csv")]
         public async Task<IActionResult> ExportCsv(
             [FromQuery] int? limit = null,
@@ -345,6 +357,7 @@ namespace PMSystem2.Api.Controllers
             return File(bytes, "text/csv; charset=utf-8", fileName);
         }
 
+        [RequirePermission(PermLevel.View, "dashboard", "analytics", "pcb-search")]
         [HttpGet("stats/hourly")]
         public async Task<ActionResult<List<HourlyStatDto>>> GetHourlyStats(
             [FromQuery] int hours = 24,
@@ -356,6 +369,7 @@ namespace PMSystem2.Api.Controllers
             return Ok(await _pcbService.GetHourlyStatsAsync(hours, lineId, stationId, startDate, endDate));
         }
 
+        [RequirePermission(PermLevel.View, "dashboard", "analytics")]
         [HttpGet("stats/line-yield")]
         public async Task<ActionResult<List<LineYieldStatDto>>> GetLineYieldStats(
             [FromQuery] int? lineId = null,
@@ -365,6 +379,7 @@ namespace PMSystem2.Api.Controllers
             return Ok(await _pcbService.GetLineYieldStatsAsync(lineId, startDate, endDate));
         }
 
+        [RequirePermission(PermLevel.View, "dashboard", "analytics")]
         [HttpGet("stats/station-yield")]
         public async Task<ActionResult<List<StationYieldStatDto>>> GetStationYieldStats(
             [FromQuery] int? lineId = null,
@@ -374,6 +389,7 @@ namespace PMSystem2.Api.Controllers
             return Ok(await _pcbService.GetStationYieldStatsAsync(lineId, startDate, endDate));
         }
 
+        [RequirePermission(PermLevel.View, "dashboard", "analytics")]
         [HttpGet("stats/defect-pareto")]
         public async Task<ActionResult<List<DefectParetoStatDto>>> GetDefectPareto(
             [FromQuery] int? lineId = null,
@@ -384,6 +400,7 @@ namespace PMSystem2.Api.Controllers
             return Ok(await _pcbService.GetDefectParetoAsync(lineId, stationId, startDate, endDate));
         }
 
+        [RequirePermission(PermLevel.View, "dashboard", "analytics", "pcb-search")]
         [HttpGet("summary")]
         public async Task<ActionResult<ProductionSummaryDto>> GetSummary(
             [FromQuery] int? lineId = null,
@@ -394,6 +411,7 @@ namespace PMSystem2.Api.Controllers
             return Ok(await _pcbService.GetSummaryAsync(lineId, stationId, startDate, endDate));
         }
 
+        [RequirePermission(PermLevel.View, "dashboard", "analytics", "pcb-search")]
         [HttpGet("counters")]
         public async Task<ActionResult<ProductionCounterDto>> GetCounters(
             [FromQuery] int? lineId = null, [FromQuery] int? stationId = null,
@@ -403,6 +421,7 @@ namespace PMSystem2.Api.Controllers
         }
 
         /// <summary>Dashboard "Worst" panel: worst stations, jigs, NG codes and models, plus spikes on the last day.</summary>
+        [RequirePermission(PermLevel.View, "dashboard", "analytics")]
         [HttpGet("dashboard/worst")]
         public async Task<ActionResult<DashboardWorstDto>> GetDashboardWorst(
             [FromQuery] int? lineId = null,
@@ -412,6 +431,7 @@ namespace PMSystem2.Api.Controllers
             return Ok(await _pcbService.GetDashboardWorstAsync(lineId, startDate, endDate, top));
         }
 
+        [RequirePermission(PermLevel.View, "dashboard", "analytics")]
         [HttpGet("quality-modes")]
         public async Task<ActionResult<QualityModeSummaryDto>> GetQualityModes(
             [FromQuery] int? lineId = null, [FromQuery] int? stationId = null,
@@ -420,6 +440,7 @@ namespace PMSystem2.Api.Controllers
             return Ok(await _pcbService.GetQualityModesAsync(lineId, stationId, startDate, endDate));
         }
 
+        [RequirePermission(PermLevel.View, "analytics", "improvements", "dashboard")]
         [HttpGet("stats/bi-matrix")]
         public async Task<ActionResult<BiAnalyticsMatrixDto>> GetBiMatrix(
             [FromQuery] int? lineId = null,
@@ -435,6 +456,7 @@ namespace PMSystem2.Api.Controllers
             return Ok(await _pcbService.GetBiMatrixAsync(lineId, stationId, channelId, modelId, errorCode, jobFile, startDate, endDate, hours));
         }
 
+        [RequirePermission(PermLevel.View, "analytics", "improvements", "dashboard")]
         [HttpGet("stats/bi-matrix-ntf")]
         public async Task<ActionResult<BiAnalyticsMatrixDto>> GetNtfMatrix(
             [FromQuery] int? lineId = null,

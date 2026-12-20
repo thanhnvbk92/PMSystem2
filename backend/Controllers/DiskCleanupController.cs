@@ -6,6 +6,7 @@ using PMSystem2.Api.Data;
 using PMSystem2.Api.Hubs;
 using PMSystem2.Api.Models;
 using PMSystem2.Api.Services;
+using PMSystem2.Api.Auth;
 
 namespace PMSystem2.Api.Controllers;
 
@@ -42,9 +43,12 @@ public sealed class DiskCleanupController : ControllerBase
 
     // ---------------------------------------------------------------- settings
 
+    [MachineApi]
+    [RequirePermission(PermLevel.View, "pc-disk-cleanup")]
     [HttpGet("config")]
     public async Task<ActionResult<DiskCleanupConfig>> GetConfig() => Ok(await LoadConfigAsync());
 
+    [RequirePermission(PermLevel.Edit, "pc-disk-cleanup")]
     [HttpPut("config")]
     public async Task<IActionResult> SaveConfig([FromBody] DiskCleanupConfig config)
     {
@@ -103,6 +107,7 @@ public sealed class DiskCleanupController : ControllerBase
     // ---------------------------------------------------------------- reports
 
     /// <summary>Latest report of every PC.</summary>
+    [RequirePermission(PermLevel.View, "pc-disk-cleanup")]
     [HttpGet("reports")]
     public async Task<IActionResult> GetReports()
     {
@@ -124,6 +129,7 @@ public sealed class DiskCleanupController : ControllerBase
     }
 
     /// <summary>Sent by Backup_Log2 after every check and every "Dọn ngay".</summary>
+    [MachineApi]
     [HttpPost("reports")]
     public async Task<IActionResult> PostReport([FromBody] JsonElement report)
     {
@@ -170,6 +176,7 @@ public sealed class DiskCleanupController : ControllerBase
         return Ok(new { saved = true });
     }
 
+    [RequirePermission(PermLevel.Edit, "pc-disk-cleanup")]
     [HttpDelete("reports/{mac}")]
     public async Task<IActionResult> DeleteReport(string mac)
     {

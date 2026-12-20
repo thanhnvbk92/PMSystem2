@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using PMSystem2.Api.Hubs;
+using PMSystem2.Api.Auth;
 
 namespace PMSystem2.Api.Controllers
 {
@@ -64,12 +65,21 @@ namespace PMSystem2.Api.Controllers
             _logger = logger;
         }
 
+        [MachineApi]
+        [RequirePermission(PermLevel.Edit, Permissions.MachineControl, "pc-disk-cleanup")]
         [HttpPost("send")]
         public async Task<IActionResult> SendCommand([FromBody] SendCommandRequest req)
         {
             if (string.IsNullOrWhiteSpace(req.Command))
             {
                 return BadRequest(new { error = "Command is required." });
+            }
+
+            // Cổng máy: chỉ model.change (LineMonitor). Cổng web: lệnh dọn ổ theo quyền trang, còn lại machine.control.
+            var rule = CommandPortRule.Check(AuthHttp.IsMachinePort(HttpContext), req.Command, AuthHttp.Permissions(HttpContext));
+            if (!rule.Allowed)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { code = rule.Code, message = rule.Message });
             }
 
             var envelope = new CommandEnvelope
@@ -95,12 +105,14 @@ namespace PMSystem2.Api.Controllers
             return Ok(new { status = "success", command_id = envelope.CommandId, message = $"Command '{req.Command}' dispatched." });
         }
 
+        [RequirePermission(PermLevel.View, "command", "pc-overview", "pc-list")]
         [HttpGet("connections")]
         public IActionResult GetConnections()
         {
             return Ok(CommandHub.GetConnectedClients());
         }
 
+        [RequirePermission(PermLevel.View, "command", "pc-overview", "pc-list", "pc-disk-cleanup")]
         [HttpGet("status/{commandId}")]
         public IActionResult GetCommandStatus(string commandId)
         {
@@ -108,6 +120,7 @@ namespace PMSystem2.Api.Controllers
             return report == null ? NotFound(new { error = "Client has not reported this command." }) : Ok(report);
         }
 
+        [RequirePermission(PermLevel.Edit, Permissions.MachineControl)]
         [HttpPost("change-model")]
         public async Task<IActionResult> ChangeModel([FromBody] ChangeModelCommandRequest req)
         {
@@ -123,6 +136,7 @@ namespace PMSystem2.Api.Controllers
             return Ok(new { status = "success", message = $"ChangeModel '{req.ModelName}' dispatched." });
         }
 
+        [RequirePermission(PermLevel.Edit, Permissions.MachineControl)]
         [HttpPost("restart")]
         public async Task<IActionResult> RestartApp([FromBody] RestartCommandRequest req)
         {
@@ -133,6 +147,7 @@ namespace PMSystem2.Api.Controllers
             return Ok(new { status = "success", message = "RestartApp dispatched." });
         }
 
+        [RequirePermission(PermLevel.Edit, Permissions.MachineControl)]
         [HttpPost("update")]
         public async Task<IActionResult> UpdateApp([FromBody] UpdateAppCommandRequest req)
         {
@@ -162,6 +177,7 @@ namespace PMSystem2.Api.Controllers
             return Ok(new { status = "success", command_id = envelope.CommandId, message = "UpdateApp dispatched." });
         }
 
+        [MachineApi]
         [HttpPost("status")]
         public async Task<IActionResult> ReceiveStatusReport([FromBody] CommandReport report)
         {

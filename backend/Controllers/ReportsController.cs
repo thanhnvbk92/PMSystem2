@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.StaticFiles;
+using PMSystem2.Api.Auth;
 
 namespace PMSystem2.Api.Controllers;
 
@@ -26,6 +27,7 @@ public class ReportsController : ControllerBase
 
     public record ReportFileDto(string Name, long SizeBytes, DateTime ModifiedAt, string Extension);
 
+    [RequirePermission(PermLevel.View, "dashboard", "analytics", "improvements")]
     [HttpGet]
     public ActionResult<List<ReportFileDto>> List()
     {
@@ -44,6 +46,7 @@ public class ReportsController : ControllerBase
     /// tables (seconds instead of scanning pcb_results). Dates are factory-clock days; endDate is exclusive.
     /// period = day | week | month.
     /// </summary>
+    [RequirePermission(PermLevel.View, "dashboard", "analytics", "improvements")]
     [HttpGet("quality-data")]
     public async Task<IActionResult> QualityData([FromServices] PMSystem2.Api.Services.QualityReportDataService service,
         [FromQuery] DateOnly startDate, [FromQuery] DateOnly endDate, [FromQuery] string period = "month",
@@ -55,6 +58,7 @@ public class ReportsController : ControllerBase
     }
 
     /// <summary>Starts generating the monthly report for month (YYYY-MM) in the background.</summary>
+    [RequirePermission(PermLevel.Edit, "dashboard", "analytics", "improvements")]
     [HttpPost("generate")]
     public IActionResult Generate([FromServices] PMSystem2.Api.Services.ReportGenerationService generator, [FromQuery] string month)
     {
@@ -64,11 +68,13 @@ public class ReportsController : ControllerBase
     }
 
     /// <summary>State of the current / last report generation (idle, running, succeeded, failed).</summary>
+    [RequirePermission(PermLevel.View, "dashboard", "analytics", "improvements")]
     [HttpGet("generate/status")]
     public IActionResult GenerateStatus([FromServices] PMSystem2.Api.Services.ReportGenerationService generator)
         => Ok(generator.GetStatus());
 
     /// <summary>Returns one report. download=false opens it in the browser when the browser can show it (PDF, HTML).</summary>
+    [RequirePermission(PermLevel.View, "dashboard", "analytics", "improvements")]
     [HttpGet("{fileName}")]
     public IActionResult Get(string fileName, [FromQuery] bool download = true)
     {

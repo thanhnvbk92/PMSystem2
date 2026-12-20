@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using PMSystem2.Api.Services;
+using PMSystem2.Api.Auth;
 
 namespace PMSystem2.Api.Controllers;
 
@@ -13,6 +14,7 @@ public sealed class TxPowerController : ControllerBase
 
     public TxPowerController(TxPowerAnalysisService service) => _service = service;
 
+    [RequirePermission(PermLevel.View, "txpower")]
     [HttpGet("dispersion")]
     public async Task<ActionResult<TxPowerDispersionDto>> GetDispersion(
         [FromQuery] int? lineId = null, [FromQuery] int? stationId = null, [FromQuery] int? channelId = null,

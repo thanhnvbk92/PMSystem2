@@ -144,6 +144,10 @@ public static class AccessChecks
                 "service_key_cannot_post");
             c.Equal(HttpStatusCode.Forbidden, (await app.SendAsync(HttpMethod.Get, "/n", remote: "127.0.0.1", csrf: false, headers: key)).StatusCode,
                 "service_key_only_listed_pages");
+            c.Equal(HttpStatusCode.NotFound, (await app.SendAsync(HttpMethod.Get, "/swagger/v1/swagger.json", remote: "127.0.0.1", csrf: false, headers: key)).StatusCode,
+                "service_key_can_read_swagger (PM-AI apiwatch; 404 = qua được lớp quyền)");
+            c.Equal(HttpStatusCode.Forbidden, (await app.SendAsync(HttpMethod.Get, "/uploads/a.png", remote: "127.0.0.1", csrf: false, headers: key)).StatusCode,
+                "service_key_no_uploads_without_permission");
             c.Equal(HttpStatusCode.Unauthorized, (await app.SendAsync(HttpMethod.Get, "/v", remote: "127.0.0.1", csrf: false,
                 headers: new Dictionary<string, string> { ["X-Service-Key"] = "wrong" })).StatusCode, "service_key_wrong_key");
         });

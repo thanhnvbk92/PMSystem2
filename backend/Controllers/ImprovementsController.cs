@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PMSystem2.Api.Data;
 using PMSystem2.Api.Models;
+using PMSystem2.Api.Auth;
 
 namespace PMSystem2.Api.Controllers;
 
@@ -9,6 +10,7 @@ namespace PMSystem2.Api.Controllers;
 [Route("api/v1/improvements")]
 public class ImprovementsController(AppDbContext db, IWebHostEnvironment environment) : ControllerBase
 {
+    [RequirePermission(PermLevel.View, "improvements")]
     [HttpGet("top-defects")]
     public async Task<IActionResult> TopDefects([FromQuery] DateTime startDate, [FromQuery] DateTime endDate, [FromQuery] int limit = 5)
     {
@@ -69,6 +71,7 @@ public class ImprovementsController(AppDbContext db, IWebHostEnvironment environ
         }));
     }
 
+    [RequirePermission(PermLevel.View, "improvements")]
     [HttpGet]
     public async Task<IActionResult> List([FromQuery] string? status = null)
     {
@@ -80,6 +83,7 @@ public class ImprovementsController(AppDbContext db, IWebHostEnvironment environ
         return Ok(result);
     }
 
+    [RequirePermission(PermLevel.View, "improvements")]
     [HttpGet("{id:long}")]
     public async Task<IActionResult> Get(long id)
     {
@@ -87,6 +91,7 @@ public class ImprovementsController(AppDbContext db, IWebHostEnvironment environ
         return item == null ? NotFound() : Ok(await ToDto(item));
     }
 
+    [RequirePermission(PermLevel.View, "improvements")]
     [HttpGet("{id:long}/trend")]
     public async Task<IActionResult> Trend(long id, [FromQuery] DateTime? startDate = null, [FromQuery] DateTime? endDate = null, [FromQuery] string granularity = "day")
     {
@@ -156,6 +161,7 @@ public class ImprovementsController(AppDbContext db, IWebHostEnvironment environ
 
     public record RootCauseRequest(string? RootCause);
 
+    [RequirePermission(PermLevel.Edit, "improvements")]
     [HttpPatch("{id:long}/root-cause")]
     public async Task<IActionResult> UpdateRootCause(long id, RootCauseRequest request)
     {
@@ -167,6 +173,7 @@ public class ImprovementsController(AppDbContext db, IWebHostEnvironment environ
         return Ok(new { item.Id, item.RootCause, item.UpdatedAt });
     }
 
+    [RequirePermission(PermLevel.Edit, "improvements")]
     [HttpPost]
     public async Task<IActionResult> Create(Improvement input)
     {
@@ -183,6 +190,7 @@ public class ImprovementsController(AppDbContext db, IWebHostEnvironment environ
         return CreatedAtAction(nameof(Get), new { id = input.Id }, new { input.Id, input.Code });
     }
 
+    [RequirePermission(PermLevel.Edit, "improvements")]
     [HttpPut("{id:long}")]
     public async Task<IActionResult> Update(long id, Improvement input)
     {
@@ -199,6 +207,7 @@ public class ImprovementsController(AppDbContext db, IWebHostEnvironment environ
         return Ok(new { item.Id, item.Code, item.UpdatedAt });
     }
 
+    [RequirePermission(PermLevel.Edit, "improvements")]
     [HttpDelete("{id:long}")]
     public async Task<IActionResult> Delete(long id)
     {
@@ -212,6 +221,7 @@ public class ImprovementsController(AppDbContext db, IWebHostEnvironment environ
         return NoContent();
     }
 
+    [RequirePermission(PermLevel.Edit, "improvements")]
     [HttpPost("{id:long}/actions")]
     public async Task<IActionResult> AddAction(long id, ImprovementAction action)
     {
@@ -221,6 +231,7 @@ public class ImprovementsController(AppDbContext db, IWebHostEnvironment environ
         await db.SaveChangesAsync(); return Ok(action);
     }
 
+    [RequirePermission(PermLevel.Edit, "improvements")]
     [HttpPut("actions/{actionId:long}")]
     public async Task<IActionResult> UpdateAction(long actionId, ImprovementAction input)
     {
@@ -232,6 +243,7 @@ public class ImprovementsController(AppDbContext db, IWebHostEnvironment environ
         await db.SaveChangesAsync(); return Ok(item);
     }
 
+    [RequirePermission(PermLevel.Edit, "improvements")]
     [HttpPost("actions/images")]
     [RequestSizeLimit(6 * 1024 * 1024)]
     public async Task<IActionResult> UploadActionImage(IFormFile file)
@@ -252,6 +264,7 @@ public class ImprovementsController(AppDbContext db, IWebHostEnvironment environ
         return Ok(new { url = $"/uploads/improvements/{fileName}" });
     }
 
+    [RequirePermission(PermLevel.Edit, "improvements")]
     [HttpDelete("actions/{actionId:long}")]
     public async Task<IActionResult> DeleteAction(long actionId)
     {

@@ -4,6 +4,7 @@ using PMSystem2.Api.Data;
 using PMSystem2.Api.Models;
 using PMSystem2.Api.Services;
 using System.Text.Json.Serialization;
+using PMSystem2.Api.Auth;
 
 namespace PMSystem2.Api.Controllers
 {
@@ -26,6 +27,7 @@ namespace PMSystem2.Api.Controllers
             _commandHubContext = commandHubContext;
         }
 
+        [RequirePermission(PermLevel.View, "master/job-model-mapping")]
         [HttpGet("job-file-model-mappings")]
         public async Task<IActionResult> GetJobFileModelMappings(
             [FromQuery] int page = 1,
@@ -77,6 +79,7 @@ namespace PMSystem2.Api.Controllers
             });
         }
 
+        [RequirePermission(PermLevel.Edit, "master/job-model-mapping")]
         [HttpPost("job-file-model-mappings")]
         public async Task<ActionResult<JobFileModelMappingDto>> SaveJobFileModelMapping([FromBody] SaveJobFileModelMappingRequest req)
         {
@@ -99,6 +102,7 @@ namespace PMSystem2.Api.Controllers
             return Ok(new JobFileModelMappingDto(item.Id, item.JobFile, item.ModelId, model.Name, item.Remark));
         }
 
+        [RequirePermission(PermLevel.Edit, "master/job-model-mapping")]
         [HttpPost("job-file-model-mappings/bulk")]
         public async Task<IActionResult> BulkSaveJobFileModelMappings([FromBody] BulkSaveJobFileModelMappingRequest req)
         {
@@ -118,6 +122,7 @@ namespace PMSystem2.Api.Controllers
             return Ok(new { updated });
         }
 
+        [RequirePermission(PermLevel.Edit, "master/job-model-mapping")]
         [HttpDelete("job-file-model-mappings/{id:int}")]
         public async Task<IActionResult> DeleteJobFileModelMapping(int id)
         {
@@ -143,12 +148,14 @@ namespace PMSystem2.Api.Controllers
         }
 
         // --- BUYERS ---
+        [RequireLogin]
         [HttpGet("buyers")]
         public async Task<ActionResult<List<BuyerDto>>> GetBuyers()
         {
             return Ok(await _masterDataService.GetBuyersAsync());
         }
 
+        [RequirePermission(PermLevel.Edit, "master/buyers")]
         [HttpPost("buyers")]
         public async Task<ActionResult<BuyerDto>> CreateBuyer([FromBody] CreateBuyerRequest req)
         {
@@ -164,6 +171,7 @@ namespace PMSystem2.Api.Controllers
             }
         }
 
+        [RequirePermission(PermLevel.Edit, "master/buyers")]
         [HttpPut("buyers/{id}")]
         public async Task<ActionResult<BuyerDto>> UpdateBuyer(int id, [FromBody] UpdateBuyerRequest req)
         {
@@ -180,6 +188,7 @@ namespace PMSystem2.Api.Controllers
             }
         }
 
+        [RequirePermission(PermLevel.Edit, "master/buyers")]
         [HttpDelete("buyers/{id}")]
         public async Task<IActionResult> DeleteBuyer(int id)
         {
@@ -197,12 +206,14 @@ namespace PMSystem2.Api.Controllers
         }
 
         // --- MODEL GROUPS ---
+        [RequireLogin]
         [HttpGet("model-groups")]
         public async Task<ActionResult<List<ModelGroupDto>>> GetModelGroups()
         {
             return Ok(await _masterDataService.GetModelGroupsAsync());
         }
 
+        [RequirePermission(PermLevel.Edit, "master/model-groups")]
         [HttpPost("model-groups")]
         public async Task<ActionResult<ModelGroupDto>> CreateModelGroup([FromBody] CreateModelGroupRequest req)
         {
@@ -218,6 +229,7 @@ namespace PMSystem2.Api.Controllers
             }
         }
 
+        [RequirePermission(PermLevel.Edit, "master/model-groups")]
         [HttpPut("model-groups/{id}")]
         public async Task<ActionResult<ModelGroupDto>> UpdateModelGroup(int id, [FromBody] UpdateModelGroupRequest req)
         {
@@ -234,6 +246,7 @@ namespace PMSystem2.Api.Controllers
             }
         }
 
+        [RequirePermission(PermLevel.Edit, "master/model-groups")]
         [HttpDelete("model-groups/{id}")]
         public async Task<IActionResult> DeleteModelGroup(int id)
         {
@@ -251,12 +264,15 @@ namespace PMSystem2.Api.Controllers
         }
 
         // --- MODELS ---
+        [MachineApi]
+        [RequireLogin]
         [HttpGet("models")]
         public async Task<ActionResult<List<ModelItemDto>>> GetModels()
         {
             return Ok(await _masterDataService.GetModelsAsync());
         }
 
+        [RequirePermission(PermLevel.Edit, "master/models")]
         [HttpPost("models")]
         public async Task<ActionResult<ModelItemDto>> CreateModel([FromBody] CreateModelItemRequest req)
         {
@@ -272,6 +288,7 @@ namespace PMSystem2.Api.Controllers
             }
         }
 
+        [RequirePermission(PermLevel.Edit, "master/models")]
         [HttpPut("models/{id}")]
         public async Task<ActionResult<ModelItemDto>> UpdateModel(int id, [FromBody] UpdateModelItemRequest req)
         {
@@ -288,6 +305,7 @@ namespace PMSystem2.Api.Controllers
             }
         }
 
+        [RequirePermission(PermLevel.Edit, "master/models")]
         [HttpDelete("models/{id}")]
         public async Task<IActionResult> DeleteModel(int id)
         {
@@ -305,12 +323,14 @@ namespace PMSystem2.Api.Controllers
         }
 
         // --- STATION TYPES ---
+        [RequireLogin]
         [HttpGet("station-types")]
         public async Task<ActionResult<List<StationTypeDto>>> GetStationTypes()
         {
             return Ok(await _masterDataService.GetStationTypesAsync());
         }
 
+        [RequirePermission(PermLevel.Edit, "master/station-types")]
         [HttpPost("station-types")]
         public async Task<ActionResult<StationTypeDto>> CreateStationType([FromBody] CreateStationTypeRequest req)
         {
@@ -326,6 +346,7 @@ namespace PMSystem2.Api.Controllers
             }
         }
 
+        [RequirePermission(PermLevel.Edit, "master/station-types")]
         [HttpPut("station-types/{id}")]
         public async Task<ActionResult<StationTypeDto>> UpdateStationType(int id, [FromBody] UpdateStationTypeRequest req)
         {
@@ -342,6 +363,7 @@ namespace PMSystem2.Api.Controllers
             }
         }
 
+        [RequirePermission(PermLevel.Edit, "master/station-types")]
         [HttpDelete("station-types/{id}")]
         public async Task<IActionResult> DeleteStationType(int id)
         {
@@ -359,12 +381,15 @@ namespace PMSystem2.Api.Controllers
         }
 
         // --- LINES ---
+        [MachineApi]
+        [RequireLogin]
         [HttpGet("lines")]
         public async Task<ActionResult<List<LineDto>>> GetLines()
         {
             return Ok(await _masterDataService.GetLinesAsync());
         }
 
+        [RequirePermission(PermLevel.Edit, "master/lines")]
         [HttpPost("lines")]
         public async Task<ActionResult<LineDto>> CreateLine([FromBody] CreateLineRequest req)
         {
@@ -380,6 +405,7 @@ namespace PMSystem2.Api.Controllers
             }
         }
 
+        [RequirePermission(PermLevel.Edit, "master/lines")]
         [HttpPut("lines/{id}")]
         public async Task<ActionResult<LineDto>> UpdateLine(int id, [FromBody] UpdateLineRequest req)
         {
@@ -396,6 +422,7 @@ namespace PMSystem2.Api.Controllers
             }
         }
 
+        [RequirePermission(PermLevel.Edit, "master/lines")]
         [HttpDelete("lines/{id}")]
         public async Task<IActionResult> DeleteLine(int id)
         {
@@ -413,12 +440,15 @@ namespace PMSystem2.Api.Controllers
         }
 
         // --- STATIONS ---
+        [MachineApi]
+        [RequireLogin]
         [HttpGet("stations")]
         public async Task<ActionResult<List<StationDto>>> GetStations()
         {
             return Ok(await _masterDataService.GetStationsAsync());
         }
 
+        [RequirePermission(PermLevel.Edit, "master/stations")]
         [HttpPost("stations")]
         public async Task<ActionResult<StationDto>> CreateStation([FromBody] CreateStationRequest req)
         {
@@ -434,6 +464,7 @@ namespace PMSystem2.Api.Controllers
             }
         }
 
+        [RequirePermission(PermLevel.Edit, "master/stations")]
         [HttpPut("stations/{id}")]
         public async Task<ActionResult<StationDto>> UpdateStation(int id, [FromBody] UpdateStationRequest req)
         {
@@ -450,6 +481,7 @@ namespace PMSystem2.Api.Controllers
             }
         }
 
+        [RequirePermission(PermLevel.Edit, "master/stations")]
         [HttpDelete("stations/{id}")]
         public async Task<IActionResult> DeleteStation(int id)
         {
@@ -467,12 +499,15 @@ namespace PMSystem2.Api.Controllers
         }
 
         // --- CHANNELS ---
+        [MachineApi]
+        [RequireLogin]
         [HttpGet("channels")]
         public async Task<ActionResult<List<ChannelDto>>> GetChannels()
         {
             return Ok(await _masterDataService.GetChannelsAsync());
         }
 
+        [MachineApi]
         [HttpPost("channels/heartbeat")]
         public async Task<IActionResult> Heartbeat([FromBody] HeartbeatPayload? req)
         {
@@ -555,6 +590,7 @@ namespace PMSystem2.Api.Controllers
             return Ok(new { status = "online", timestamp = DateTime.UtcNow });
         }
 
+        [MachineApi]
         [HttpGet("channels/trace/{macAddress}")]
         public async Task<IActionResult> CheckMacExists(
             string macAddress, 
@@ -596,6 +632,7 @@ namespace PMSystem2.Api.Controllers
             return Ok(new { exists = false });
         }
 
+        [MachineApi]
         [HttpGet("channels/resolve")]
         public async Task<IActionResult> ResolveChannel([FromQuery] string? mac = null, [FromQuery] string? ip = null)
         {
@@ -681,6 +718,7 @@ namespace PMSystem2.Api.Controllers
             });
         }
 
+        [MachineApi]
         [HttpGet("channels/machine-options")]
         public async Task<IActionResult> GetMachineOptions()
         {
@@ -693,6 +731,7 @@ namespace PMSystem2.Api.Controllers
             });
         }
 
+        [MachineApi]
         [HttpPatch("channels/{id:int}/station")]
         public async Task<IActionResult> AssignChannelStation(int id, [FromBody] AssignChannelStationRequest req)
         {
@@ -708,6 +747,8 @@ namespace PMSystem2.Api.Controllers
             return Ok(new { channelId = channel.Id, stationId = channel.StationId });
         }
 
+        [MachineApi]
+        [RequirePermission(PermLevel.Edit, "master/channels")]
         [HttpPost("channels")]
         public async Task<IActionResult> CreateChannel([FromBody] ChannelRegisterPayload req)
         {
@@ -790,6 +831,7 @@ namespace PMSystem2.Api.Controllers
             }
         }
 
+        [RequirePermission(PermLevel.Edit, "master/channels")]
         [HttpPut("channels/{id}")]
         public async Task<ActionResult<ChannelDto>> UpdateChannel(int id, [FromBody] UpdateChannelRequest req)
         {
@@ -806,6 +848,7 @@ namespace PMSystem2.Api.Controllers
             }
         }
 
+        [RequirePermission(PermLevel.Edit, "master/channels")]
         [HttpDelete("channels/{id}")]
         public async Task<IActionResult> DeleteChannel(int id)
         {
@@ -822,6 +865,7 @@ namespace PMSystem2.Api.Controllers
             }
         }
 
+        [RequirePermission(PermLevel.Edit, "master/channels")]
         [HttpPost("channels/merge")]
         public async Task<ActionResult<ChannelDto>> MergeChannels([FromBody] MergeChannelsPayload req)
         {
@@ -842,12 +886,14 @@ namespace PMSystem2.Api.Controllers
         }
 
         // --- DEVICE TYPES ---
+        [RequireLogin]
         [HttpGet("device-types")]
         public async Task<ActionResult<List<DeviceTypeDto>>> GetDeviceTypes()
         {
             return Ok(await _masterDataService.GetDeviceTypesAsync());
         }
 
+        [RequirePermission(PermLevel.Edit, "master/device-types")]
         [HttpPost("device-types")]
         public async Task<ActionResult<DeviceTypeDto>> CreateDeviceType([FromBody] CreateDeviceTypeRequest req)
         {
@@ -863,6 +909,7 @@ namespace PMSystem2.Api.Controllers
             }
         }
 
+        [RequirePermission(PermLevel.Edit, "master/device-types")]
         [HttpPut("device-types/{id}")]
         public async Task<ActionResult<DeviceTypeDto>> UpdateDeviceType(int id, [FromBody] UpdateDeviceTypeRequest req)
         {
@@ -879,6 +926,7 @@ namespace PMSystem2.Api.Controllers
             }
         }
 
+        [RequirePermission(PermLevel.Edit, "master/device-types")]
         [HttpDelete("device-types/{id}")]
         public async Task<IActionResult> DeleteDeviceType(int id)
         {
@@ -896,12 +944,14 @@ namespace PMSystem2.Api.Controllers
         }
 
         // --- DEVICES ---
+        [RequireLogin]
         [HttpGet("devices")]
         public async Task<ActionResult<List<DeviceDto>>> GetDevices()
         {
             return Ok(await _masterDataService.GetDevicesAsync());
         }
 
+        [RequirePermission(PermLevel.Edit, "master/devices")]
         [HttpPost("devices")]
         public async Task<ActionResult<DeviceDto>> CreateDevice([FromBody] CreateDeviceRequest req)
         {
@@ -917,6 +967,7 @@ namespace PMSystem2.Api.Controllers
             }
         }
 
+        [RequirePermission(PermLevel.Edit, "master/devices")]
         [HttpPut("devices/{id}")]
         public async Task<ActionResult<DeviceDto>> UpdateDevice(int id, [FromBody] UpdateDeviceRequest req)
         {
@@ -933,6 +984,7 @@ namespace PMSystem2.Api.Controllers
             }
         }
 
+        [RequirePermission(PermLevel.Edit, "master/devices")]
         [HttpDelete("devices/{id}")]
         public async Task<IActionResult> DeleteDevice(int id)
         {
