@@ -148,7 +148,7 @@ export default function ChatView({ conversationId, mode, compact = false, onChan
         {empty && (
           <div className="flex flex-col items-center justify-center text-center text-slate-500 gap-3 py-8">
             <Bot className="w-10 h-10 text-violet-500" />
-            <div className="text-sm">Hỏi trợ lý bất cứ điều gì, ví dụ: <i>“NTF hôm nay theo trạm”</i>, <i>“router báo cylinder error”</i>.</div>
+            <div className="text-sm">Dạ, em là <b>Mai</b> 😊 Anh/chị cần em hỗ trợ gì ạ? Ví dụ: <i>“NTF hôm nay theo trạm”</i>, <i>“router báo cylinder error”</i>, hoặc gửi ảnh màn hình lỗi.</div>
             {!conversationId && !compact && (
               <div className="flex flex-col sm:flex-row gap-2 mt-2">
                 {MODES.map(m => (
