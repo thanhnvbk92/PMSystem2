@@ -9,7 +9,7 @@ Nhánh: PMSystem2 `pmai-module`, PM-AI `pmai-web-chat`. Mỗi bước có khởi
 ## 0. Kiểm tra trước
 
 - Chưa ai liên kết Zalo (cột `user_email` cũ chứa email Open WebUI, từ nay chứa mã nhân viên):
-  `SELECT count(*) FROM ai.zalo_links;` → phải là `0`. Khác 0: **dừng**, gỡ liên kết cũ hoặc báo từng người liên kết lại.
+  `SELECT count(*) FROM ai.zalo_links;` → phải là `0`. Khác 0: **dừng và báo lại**, không tự xóa liên kết.
 - Tường lửa mở cổng 8082 (rule "PM-AI port 8082") và 5100 cho các máy trong mạng.
 
 ## 1. PM-AI

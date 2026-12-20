@@ -36,8 +36,8 @@ function CopyButton({ text }) {
  * Khung trò chuyện dùng chung cho trang Trợ lý và bong bóng.
  * Chưa có conversationId: chọn chế độ (trừ bản thu gọn = PM), gửi tin đầu thì gọi onCreate(mode) → id.
  */
-export default function ChatView({ conversationId, mode, compact = false, onChanged, onCreate }) {
-  const { messages, loading, sending, error, send, stop, regenerate } = useConversation(conversationId, onChanged);
+export default function ChatView({ conversationId, mode, compact = false, onChanged, onCreate, onMissing }) {
+  const { messages, loading, sending, error, send, stop, regenerate } = useConversation(conversationId, onChanged, onMissing);
   const [text, setText] = useState('');
   const [draftMode, setDraftMode] = useState('pm');
   const [creating, setCreating] = useState(false);

@@ -46,7 +46,7 @@ export default function ChatBubble({ activeTab }) {
             <button type="button" onClick={() => setOpen(false)} title="Đóng" className="p-1 rounded hover:bg-white/20"><X className="w-4 h-4" /></button>
           </div>
           <div className="flex-1 min-h-0">
-            <ChatView conversationId={conversationId} mode="pm" compact onCreate={create} />
+            <ChatView conversationId={conversationId} mode="pm" compact onCreate={create} onMissing={() => remember(null)} />
           </div>
         </div>
       )}

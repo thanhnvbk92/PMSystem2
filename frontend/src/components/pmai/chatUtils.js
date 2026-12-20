@@ -54,6 +54,23 @@ export const createNdjsonParser = (onEvent) => {
 export const shouldShowBubble = (me, tab) =>
   Boolean(me) && me.kind !== 'screen' && canView(me, 'pmai/chat') && tab !== 'pmai/chat';
 
+/** Cuộc trò chuyện không còn (đã xóa ở trang khác): lỗi 404 `not_found` từ axios hoặc từ streamReply. */
+export const isMissingConversation = (err) =>
+  (err?.response?.data?.code ?? err?.code) === 'not_found';
+
+/**
+ * Cuộc đang hiển thị. Kết quả trả về muộn của cuộc đã rời (tải lại sau khi trả lời xong, lỗi)
+ * chỉ được áp dụng khi id vẫn là cuộc đang xem — tránh hiện tin cuộc A dưới cuộc B.
+ */
+export const createIdGuard = (initial = null) => {
+  let current = initial;
+  return {
+    set: (id) => { current = id; },
+    isCurrent: (id) => id === current,
+    ifCurrent: (id, fn) => { if (id === current) fn(); },
+  };
+};
+
 /**
  * Câu trả lời bị dừng/đang chạy có thể cắt giữa chừng markdown ("Do đó, **qu").
  * Bỏ dấu ** cuối còn lẻ (ngoài code) và đóng khối ``` còn mở, để không hiện ký hiệu thô.

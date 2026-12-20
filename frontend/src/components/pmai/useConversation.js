@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PmaiApi, errorText, streamReply } from '../../services/pmai';
+import { createIdGuard, isMissingConversation } from './chatUtils';
 
 /**
  * Tin nhắn của một cuộc trò chuyện + gửi / dừng / hỏi lại.
  * onChanged() được gọi khi server đã lưu xong (để danh sách cuộc tải lại tiêu đề, thứ tự).
+ * onMissing() được gọi khi cuộc đang xem không còn (404, đã xóa ở nơi khác).
  */
-export default function useConversation(conversationId, onChanged) {
+export default function useConversation(conversationId, onChanged, onMissing) {
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -15,17 +17,25 @@ export default function useConversation(conversationId, onChanged) {
   const adoptRef = useRef(null);
   const changedRef = useRef(onChanged);
   changedRef.current = onChanged;
+  const missingRef = useRef(onMissing);
+  missingRef.current = onMissing;
+  // Cuộc đang xem: kết quả muộn của cuộc đã rời (đổi cuộc giữa lúc trả lời) bị bỏ qua.
+  const guardRef = useRef(null);
+  if (!guardRef.current) guardRef.current = createIdGuard(conversationId);
+  const guard = guardRef.current;
 
   const reload = useCallback(async (id = conversationId) => {
-    if (!id) { setMessages([]); return; }
+    if (!id) { guard.ifCurrent(id, () => setMessages([])); return; }
     try {
-      setMessages(await PmaiApi.messages(id));
+      const msgs = await PmaiApi.messages(id);
+      guard.ifCurrent(id, () => setMessages(msgs));
     } catch (err) {
-      setError(errorText(err));
+      guard.ifCurrent(id, () => setError(errorText(err)));
     }
-  }, [conversationId]);
+  }, [conversationId, guard]);
 
   useEffect(() => {
+    guard.set(conversationId);
     if (conversationId && conversationId === adoptRef.current) {
       adoptRef.current = null;
       return undefined;
@@ -38,10 +48,14 @@ export default function useConversation(conversationId, onChanged) {
     setLoading(true);
     PmaiApi.messages(conversationId)
       .then(m => { if (alive) setMessages(m); })
-      .catch(err => { if (alive) setError(errorText(err)); })
+      .catch(err => {
+        if (!alive) return;
+        setError(errorText(err));
+        if (isMissingConversation(err)) missingRef.current?.();
+      })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [conversationId]);
+  }, [conversationId, guard]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
@@ -72,7 +86,7 @@ export default function useConversation(conversationId, onChanged) {
             setPending(m => ({ ...m, content: ev.content, pending: false }));
           } else if (ev.error) {
             finished = true;
-            setError(ev.error);
+            guard.ifCurrent(id, () => setError(ev.error));
             setMessages(prev => prev.filter(m => m.id !== pendingId));
           }
         },
@@ -82,7 +96,7 @@ export default function useConversation(conversationId, onChanged) {
         await new Promise(r => setTimeout(r, 300));
         await reload(id);
       } else if (!finished) {
-        setError('Mất kết nối với trợ lý giữa chừng');
+        guard.ifCurrent(id, () => setError('Mất kết nối với trợ lý giữa chừng'));
         await reload(id);
       } else {
         await reload(id);
@@ -90,20 +104,29 @@ export default function useConversation(conversationId, onChanged) {
     } catch (err) {
       // Không gửi được (mạng / PM-AI tắt): bỏ tin tạm để không kẹt "Đang trả lời…".
       setMessages(prev => prev.filter(m => m.id !== pendingId));
-      setError(errorText(err));
-      await reload(id);
+      guard.ifCurrent(id, () => {
+        setError(errorText(err));
+        if (isMissingConversation(err)) missingRef.current?.();
+      });
+      if (!isMissingConversation(err)) await reload(id);
     } finally {
-      if (abortRef.current === ctrl) abortRef.current = null;
-      setSending(false);
+      // Chỉ lượt đang chạy mới tắt "đang gửi" (lượt cũ của cuộc đã rời không đụng lượt mới).
+      if (abortRef.current === ctrl) {
+        abortRef.current = null;
+        setSending(false);
+      }
       changedRef.current?.();
     }
-  }, [reload]);
+  }, [reload, guard]);
 
   /** Gửi câu hỏi. `id` cho phép gửi vào cuộc vừa tạo (state chưa kịp cập nhật). */
   const send = useCallback((text, id = conversationId) => {
-    if (id !== conversationId) adoptRef.current = id;
+    if (id !== conversationId) {
+      adoptRef.current = id;
+      guard.set(id);
+    }
     return run(id, text, false);
-  }, [conversationId, run]);
+  }, [conversationId, run, guard]);
   const regenerate = useCallback(() => run(conversationId, undefined, true), [conversationId, run]);
   const stop = useCallback(() => abortRef.current?.abort(), []);
 

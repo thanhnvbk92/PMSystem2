@@ -1,6 +1,35 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createNdjsonParser, groupConversations, shouldShowBubble, tidyPartialMarkdown } from './chatUtils.js';
+import { createIdGuard, createNdjsonParser, groupConversations, isMissingConversation, shouldShowBubble, tidyPartialMarkdown } from './chatUtils.js';
+
+test('missing_conversation_detected_from_axios_and_stream_errors', () => {
+  assert.equal(isMissingConversation({ response: { status: 404, data: { code: 'not_found' } } }), true);
+  assert.equal(isMissingConversation(Object.assign(new Error('x'), { status: 404, code: 'not_found' })), true);
+  assert.equal(isMissingConversation({ response: { status: 403, data: { code: 'forbidden' } } }), false);
+  assert.equal(isMissingConversation(new TypeError('Failed to fetch')), false);
+  assert.equal(isMissingConversation(null), false);
+});
+
+test('id_guard_ignores_results_for_a_conversation_left_mid_answer', () => {
+  const g = createIdGuard(1);
+  const shown = [];
+  const show = (id, msgs) => g.ifCurrent(id, () => shown.push(msgs));
+  show(1, 'A1');
+  g.set(2);              // người dùng bấm sang cuộc B khi A đang trả lời
+  show(2, 'B');          // B tải xong
+  show(1, 'A-reload');   // câu trả lời của A kết thúc muộn, tải lại A
+  assert.deepEqual(shown, ['A1', 'B']);
+  assert.equal(g.isCurrent(1), false);
+  assert.equal(g.isCurrent(2), true);
+});
+
+test('id_guard_accepts_newly_created_conversation_before_props_update', () => {
+  const g = createIdGuard(null);
+  g.set(7);              // gửi tin đầu: cuộc 7 vừa tạo, props chưa kịp đổi
+  let got = null;
+  g.ifCurrent(7, () => { got = 'ok'; });
+  assert.equal(got, 'ok');
+});
 
 test('tidy_drops_unclosed_bold_marker', () => {
   assert.equal(tidyPartialMarkdown('Do đó, **qu'), 'Do đó, qu');
