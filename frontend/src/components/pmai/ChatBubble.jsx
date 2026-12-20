@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Bot, Maximize2, MessageCircle, Plus, X } from 'lucide-react';
+import { Maximize2, Plus, X } from 'lucide-react';
+import assistantAvatar from '../../assets/pmai-assistant.svg';
 import { useAuth } from '../../auth/AuthContext';
 import ChatView from './ChatView';
 import { OPEN_KEY } from './ChatPage';
@@ -39,7 +40,7 @@ export default function ChatBubble({ activeTab }) {
       {open && (
         <div className="fixed bottom-24 right-6 z-50 w-[380px] max-w-[calc(100vw-2rem)] h-[520px] max-h-[calc(100vh-8rem)] flex flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
           <div className="flex items-center gap-2 px-3 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 text-white">
-            <Bot className="w-4 h-4" />
+            <img src={assistantAvatar} alt="" className="w-7 h-7 rounded-full ring-1 ring-white/70" />
             <span className="flex-1 text-sm font-semibold">PM - Trợ lý</span>
             <button type="button" onClick={() => remember(null)} title="Cuộc mới" className="p-1 rounded hover:bg-white/20"><Plus className="w-4 h-4" /></button>
             <button type="button" onClick={expand} title="Mở trang Trợ lý" className="p-1 rounded hover:bg-white/20"><Maximize2 className="w-4 h-4" /></button>
@@ -51,8 +52,8 @@ export default function ChatBubble({ activeTab }) {
         </div>
       )}
       <button type="button" onClick={() => setOpen(o => !o)} title="Trợ lý AI"
-        className="fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-lg flex items-center justify-center hover:scale-105 transition-transform">
-        {open ? <X className="w-6 h-6" /> : <MessageCircle className="w-6 h-6" />}
+        className="fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full overflow-hidden bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-lg ring-2 ring-white flex items-center justify-center hover:scale-105 transition-transform">
+        {open ? <X className="w-6 h-6" /> : <img src={assistantAvatar} alt="" className="w-full h-full" />}
       </button>
     </>
   );

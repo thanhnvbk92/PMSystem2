@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="6 5 52 52" role="img" aria-label="Trợ lý AI">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#a78bfa"/>
+      <stop offset="1" stop-color="#6366f1"/>
+    </linearGradient>
+    <linearGradient id="hair" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a2f23"/>
+      <stop offset="1" stop-color="#2b1a13"/>
+    </linearGradient>
+    <clipPath id="round"><circle cx="32" cy="31" r="26"/></clipPath>
+  </defs>
+  <g clip-path="url(#round)">
+    <rect x="6" y="5" width="52" height="52" fill="url(#bg)"/>
+    <!-- tóc phía sau -->
+    <path d="M15 31 C14 15 23 8 32 8 C41 8 50 15 49 31 C49 42 52 50 54 60 L10 60 C12 50 15 42 15 31 Z" fill="url(#hair)"/>
+    <!-- áo -->
+    <path d="M8 66 C10 53 20 48 32 48 C44 48 54 53 56 66 Z" fill="#ffffff"/>
+    <path d="M26 48.5 L32 56 L38 48.5" fill="none" stroke="#c4b5fd" stroke-width="1.6" stroke-linejoin="round"/>
+    <!-- cổ -->
+    <path d="M27.5 40 L36.5 40 L36.5 48 C34 50 30 50 27.5 48 Z" fill="#f1c3a2"/>
+    <!-- mặt -->
+    <ellipse cx="32" cy="30.5" rx="11.5" ry="13" fill="#fcdcc4"/>
+    <!-- mái tóc -->
+    <path d="M19.5 30 C19 18 25 13.5 32.5 13.5 C40 13.5 45.5 18.5 44.8 29 C42 24 38 21 33.5 19.5 C30.5 24 25.5 27.5 19.5 30 Z" fill="url(#hair)"/>
+    <!-- lông mày -->
+    <path d="M24.3 26.6 Q27 25.2 29.4 26.4" fill="none" stroke="#3b2418" stroke-width="0.9" stroke-linecap="round"/>
+    <path d="M34.6 26.4 Q37 25.2 39.7 26.6" fill="none" stroke="#3b2418" stroke-width="0.9" stroke-linecap="round"/>
+    <!-- mắt -->
+    <ellipse cx="27" cy="31" rx="1.9" ry="2.4" fill="#2b1a13"/>
+    <ellipse cx="37" cy="31" rx="1.9" ry="2.4" fill="#2b1a13"/>
+    <circle cx="27.7" cy="30.1" r="0.7" fill="#ffffff"/>
+    <circle cx="37.7" cy="30.1" r="0.7" fill="#ffffff"/>
+    <path d="M24.6 29.3 Q27 27.6 29.3 29" fill="none" stroke="#2b1a13" stroke-width="0.8" stroke-linecap="round"/>
+    <path d="M34.7 29 Q37 27.6 39.4 29.3" fill="none" stroke="#2b1a13" stroke-width="0.8" stroke-linecap="round"/>
+    <!-- má hồng -->
+    <ellipse cx="24.3" cy="35.6" rx="2.3" ry="1.3" fill="#f9a8b8" opacity="0.75"/>
+    <ellipse cx="39.7" cy="35.6" rx="2.3" ry="1.3" fill="#f9a8b8" opacity="0.75"/>
+    <!-- mũi, miệng -->
+    <path d="M32 33.2 Q31.4 34.8 32.3 35.1" fill="none" stroke="#e4a98a" stroke-width="0.7" stroke-linecap="round"/>
+    <path d="M29.3 37.6 Q32 40.4 34.7 37.6" fill="#e8667f" stroke="#d14d69" stroke-width="0.6" stroke-linejoin="round"/>
+    <!-- tai nghe -->
+    <path d="M18.2 30 C17.5 14.5 46.5 14.5 45.8 30" fill="none" stroke="#1e293b" stroke-width="2.2" stroke-linecap="round"/>
+    <rect x="15.6" y="27" width="5" height="8.5" rx="2.2" fill="#1e293b"/>
+    <rect x="43.4" y="27" width="5" height="8.5" rx="2.2" fill="#1e293b"/>
+    <rect x="16.6" y="28.5" width="1.4" height="5.5" rx="0.7" fill="#818cf8"/>
+    <path d="M18.5 35 Q19.5 41.5 26.5 41.2" fill="none" stroke="#1e293b" stroke-width="1.5" stroke-linecap="round"/>
+    <circle cx="27.2" cy="41.2" r="1.5" fill="#1e293b"/>
+  </g>
+</svg>
