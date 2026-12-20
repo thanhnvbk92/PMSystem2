@@ -1,6 +1,27 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createNdjsonParser, groupConversations, shouldShowBubble } from './chatUtils.js';
+import { createNdjsonParser, groupConversations, shouldShowBubble, tidyPartialMarkdown } from './chatUtils.js';
+
+test('tidy_drops_unclosed_bold_marker', () => {
+  assert.equal(tidyPartialMarkdown('Do đó, **qu'), 'Do đó, qu');
+  assert.equal(tidyPartialMarkdown('**a** và **b'), '**a** và b');
+});
+
+test('tidy_keeps_balanced_markdown', () => {
+  const s = '**Đậm** và `**không đậm**` xong';
+  assert.equal(tidyPartialMarkdown(s), s);
+  assert.equal(tidyPartialMarkdown(''), '');
+  assert.equal(tidyPartialMarkdown(null), '');
+});
+
+test('tidy_ignores_bold_markers_inside_code', () => {
+  assert.equal(tidyPartialMarkdown('x `a**b` **c'), 'x `a**b` c');
+  assert.equal(tidyPartialMarkdown('```\na ** b\n```\n**c'), '```\na ** b\n```\nc');
+});
+
+test('tidy_closes_unclosed_code_fence', () => {
+  assert.equal(tidyPartialMarkdown('Lệnh:\n```bash\nls **'), 'Lệnh:\n```bash\nls **\n```');
+});
 
 test('groups_by_day', () => {
   const now = new Date(2026, 11, 20, 10, 0);

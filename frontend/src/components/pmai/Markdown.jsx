@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { tidyPartialMarkdown } from './chatUtils';
 
 // Câu trả lời của trợ lý: markdown + bảng (GFM). Không bật HTML thô.
 const components = {
@@ -26,7 +27,7 @@ const components = {
 export default function Markdown({ text }) {
   return (
     <div className="text-sm text-slate-800 break-words">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{text || ''}</ReactMarkdown>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{tidyPartialMarkdown(text)}</ReactMarkdown>
     </div>
   );
 }

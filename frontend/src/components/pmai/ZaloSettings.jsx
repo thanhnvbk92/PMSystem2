@@ -23,12 +23,13 @@ export default function ZaloSettings() {
 
   useEffect(() => { load(); }, [load]);
 
-  const act = async (fn, okText) => {
+  // where: 'mine' = mục "Zalo của tôi", 'all' = bảng "Tất cả liên kết" (gỡ liên kết người khác).
+  const act = async (fn, okText, where = 'mine') => {
     setBusy(true);
     setNotice(null);
     try {
       await fn();
-      if (okText) setNotice(okText);
+      if (okText) setNotice({ where, text: okText });
       await load();
     } catch (err) {
       setNotice(null);
@@ -44,6 +45,10 @@ export default function ZaloSettings() {
     return r;
   }, 'Đã liên kết Zalo.');
 
+  const noticeBox = (where) => notice?.where === where && (
+    <div className="mb-3 rounded border border-emerald-200 bg-emerald-50 text-emerald-700 text-sm px-3 py-2">{notice.text}</div>
+  );
+
   if (error) return <div className="rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-sm p-4">{error}</div>;
   if (!data) return <div className="flex items-center gap-2 text-slate-500"><Loader2 className="w-4 h-4 animate-spin" /> Đang tải…</div>;
 
@@ -51,7 +56,7 @@ export default function ZaloSettings() {
     <div className="space-y-6 max-w-4xl">
       <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex items-center gap-2 font-semibold text-slate-800 mb-3"><Smartphone className="w-5 h-5 text-violet-600" /> Zalo của tôi</div>
-        {notice && <div className="mb-3 rounded border border-emerald-200 bg-emerald-50 text-emerald-700 text-sm px-3 py-2">{notice}</div>}
+        {noticeBox('mine')}
         {data.link ? (
           <div className="space-y-3 text-sm">
             <div>Đã liên kết với Zalo <b>{data.link.displayName || '(không tên)'}</b> từ {fmt(data.link.linkedAt)}.</div>
@@ -88,6 +93,7 @@ export default function ZaloSettings() {
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="font-semibold text-slate-800 mb-1">Tất cả liên kết</div>
           <div className="text-xs text-slate-500 mb-3">Bot không tự kiểm lại quyền: người nghỉ việc hoặc bị khóa tài khoản cần gỡ liên kết ở đây.</div>
+          {noticeBox('all')}
           {data.links.length === 0 ? <div className="text-sm text-slate-400">Chưa có ai liên kết.</div> : (
             <div className="overflow-x-auto">
               <table className="min-w-full text-sm">
@@ -103,7 +109,7 @@ export default function ZaloSettings() {
                       <td className="py-2 pr-4 text-slate-500">{fmt(l.linkedAt)}</td>
                       <td className="py-2 text-right">
                         <button type="button" disabled={busy}
-                          onClick={() => window.confirm(`Gỡ liên kết Zalo của ${l.user}?`) && act(() => PmaiApi.zaloAdminUnlink(l.chatId), 'Đã gỡ liên kết.')}
+                          onClick={() => window.confirm(`Gỡ liên kết Zalo của ${l.user}?`) && act(() => PmaiApi.zaloAdminUnlink(l.chatId), `Đã gỡ liên kết Zalo của ${l.user}.`, 'all')}
                           className="text-rose-600 hover:underline disabled:opacity-50">Gỡ</button>
                       </td>
                     </tr>

@@ -53,3 +53,21 @@ export const createNdjsonParser = (onEvent) => {
 /** Bong bóng chat: cần quyền xem Trợ lý, không phải tài khoản màn hình, không hiện trên chính trang Trợ lý. */
 export const shouldShowBubble = (me, tab) =>
   Boolean(me) && me.kind !== 'screen' && canView(me, 'pmai/chat') && tab !== 'pmai/chat';
+
+/**
+ * Câu trả lời bị dừng/đang chạy có thể cắt giữa chừng markdown ("Do đó, **qu").
+ * Bỏ dấu ** cuối còn lẻ (ngoài code) và đóng khối ``` còn mở, để không hiện ký hiệu thô.
+ */
+export const tidyPartialMarkdown = (text) => {
+  let s = text || '';
+  const marks = [];
+  const re = /```[\s\S]*?(?:```|$)|`[^`\n]*`|\*\*/g;
+  let m;
+  while ((m = re.exec(s))) if (m[0] === '**') marks.push(m.index);
+  if (marks.length % 2 === 1) {
+    const i = marks[marks.length - 1];
+    s = s.slice(0, i) + s.slice(i + 2);
+  }
+  if ((s.match(/^```/gm) || []).length % 2 === 1) s += '\n```';
+  return s;
+};
