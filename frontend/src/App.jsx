@@ -18,6 +18,7 @@ import NoAccess from './components/NoAccess';
 import AdminUsers from './components/AdminUsers';
 import AdminGroups from './components/AdminGroups';
 import AdminAudit from './components/AdminAudit';
+import ChatPage from './components/pmai/ChatPage';
 import { HOME_TAB, MODULES, moduleOfTab, itemOfTab, normalizeTab } from './modules';
 import { useAuth } from './auth/AuthContext';
 import { canOpenTab, canView, visibleModules } from './auth/permissions';
@@ -433,7 +434,7 @@ export default function App() {
         {/* Top Header */}
         <Header
           activeTab={activeTab}
-          sectionLabel={masterSubTab || shownTab?.startsWith('admin/') ? itemOfTab(activeTab)?.label : null}
+          sectionLabel={masterSubTab || shownTab?.startsWith('admin/') || shownTab?.startsWith('pmai/') ? itemOfTab(activeTab)?.label : null}
           moduleTitle={activeModule?.title}
           onRefresh={() => {
             loadMasterData();
@@ -562,6 +563,7 @@ export default function App() {
           {shownTab === 'admin/users' && <AdminUsers />}
           {shownTab === 'admin/groups' && <AdminGroups />}
           {shownTab === 'admin/audit' && <AdminAudit />}
+          {shownTab === 'pmai/chat' && <ChatPage />}
         </main>
 
         {/* Footer */}

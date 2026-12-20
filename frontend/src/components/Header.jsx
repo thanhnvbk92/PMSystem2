@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Activity, Database, BarChart3, Search, RefreshCw, Radio, Terminal, Gauge, ClipboardCheck, ShieldAlert, Languages, LayoutGrid, ChevronRight, Monitor, FileText, UserCircle2, KeyRound, LogOut, ChevronDown, ShieldCheck } from 'lucide-react';
+import { Activity, Database, BarChart3, Search, RefreshCw, Radio, Terminal, Gauge, ClipboardCheck, ShieldAlert, Languages, LayoutGrid, ChevronRight, Monitor, FileText, UserCircle2, KeyRound, LogOut, ChevronDown, ShieldCheck, Bot } from 'lucide-react';
 import ReportsModal from './ReportsModal';
 import ChangePassword from './ChangePassword';
 import { useAuth } from '../auth/AuthContext';
@@ -20,6 +20,7 @@ const TAB_DETAILS = {
   master: { title: 'Master Data', icon: Database, color: 'text-cyan-700' },
   command: { title: 'Điều Khiển Máy', icon: Terminal, color: 'text-amber-700' },
   admin: { title: 'Quản Trị', icon: ShieldCheck, color: 'text-slate-700' },
+  pmai: { title: 'PM-AI', icon: Bot, color: 'text-violet-700' },
 };
 
 export default function Header({ activeTab, sectionLabel, moduleTitle, onRefresh, summaryData, language = 'vi', onLanguageChange }) {
