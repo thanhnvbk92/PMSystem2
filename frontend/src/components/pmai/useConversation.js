@@ -59,7 +59,8 @@ export default function useConversation(conversationId, onChanged, onMissing) {
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  const run = useCallback(async (id, content, regenerate) => {
+  // images: [{ base64, preview }] — gửi base64, hiện preview ngay trong tin tạm (tải lại thì dùng id ảnh từ server).
+  const run = useCallback(async (id, content, regenerate, images = []) => {
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     setSending(true);
@@ -68,7 +69,9 @@ export default function useConversation(conversationId, onChanged, onMissing) {
     setMessages(prev => {
       let base = prev;
       if (regenerate && base.length && base[base.length - 1].role === 'assistant') base = base.slice(0, -1);
-      if (!regenerate) base = [...base, { id: `user-${Date.now()}`, role: 'user', content }];
+      if (!regenerate) {
+        base = [...base, { id: `user-${Date.now()}`, role: 'user', content, previews: images.map(i => i.preview) }];
+      }
       return [...base, { id: pendingId, role: 'assistant', content: '', pending: true }];
     });
     const setPending = (fn) => setMessages(prev => prev.map(m => (m.id === pendingId ? fn(m) : m)));
@@ -77,6 +80,7 @@ export default function useConversation(conversationId, onChanged, onMissing) {
       await streamReply({
         conversationId: id,
         content,
+        images: images.map(i => i.base64),
         regenerate,
         signal: ctrl.signal,
         onEvent: (ev) => {
@@ -119,13 +123,13 @@ export default function useConversation(conversationId, onChanged, onMissing) {
     }
   }, [reload, guard]);
 
-  /** Gửi câu hỏi. `id` cho phép gửi vào cuộc vừa tạo (state chưa kịp cập nhật). */
-  const send = useCallback((text, id = conversationId) => {
+  /** Gửi câu hỏi (kèm ảnh). `id` cho phép gửi vào cuộc vừa tạo (state chưa kịp cập nhật). */
+  const send = useCallback((text, id = conversationId, images = []) => {
     if (id !== conversationId) {
       adoptRef.current = id;
       guard.set(id);
     }
-    return run(id, text, false);
+    return run(id, text, false, images);
   }, [conversationId, run, guard]);
   const regenerate = useCallback(() => run(conversationId, undefined, true), [conversationId, run]);
   const stop = useCallback(() => abortRef.current?.abort(), []);
