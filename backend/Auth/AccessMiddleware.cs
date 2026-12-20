@@ -56,8 +56,7 @@ public sealed class AccessMiddleware(
             }
             if (!p.IsEnforce)
                 portLog.Record(ctx.Request.Method, RouteOf(ctx, endpoint),
-                    ctx.Connection.LocalIpAddress?.ToString() ?? "?", ctx.Connection.RemoteIpAddress?.ToString() ?? "?",
-                    isMachineApi);
+                    Show(ctx.Connection.LocalIpAddress), Show(ctx.Connection.RemoteIpAddress), isMachineApi);
             await next(ctx);
             return;
         }
@@ -158,6 +157,10 @@ public sealed class AccessMiddleware(
         endpoint is RouteEndpoint re && re.RoutePattern.RawText is { } raw
             ? "/" + raw.TrimStart('/')
             : ctx.Request.Path.Value ?? "/";
+
+    /// <summary>IPv4 dạng IPv6 (::ffff:10.224.189.245, do nghe dual-stack) hiện thành IPv4 cho dễ đọc.</summary>
+    private static string Show(IPAddress? ip) =>
+        ip == null ? "?" : (ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip).ToString();
 
     private static bool IsLoopback(IPAddress? ip) => ip != null && IPAddress.IsLoopback(ip);
 

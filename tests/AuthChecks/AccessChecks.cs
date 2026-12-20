@@ -29,8 +29,9 @@ public static class AccessChecks
             c.Equal(HttpStatusCode.OK, (await app.GetAsync("/m", Machine)).StatusCode, "machine_port_anonymous_machine_api");
             var v = await app.SendAsync(HttpMethod.Get, "/v", Machine, local: "10.7.12.61");
             c.Equal(HttpStatusCode.OK, v.StatusCode, "log_mode_allows_and_records: 200");
-            await app.SendAsync(HttpMethod.Get, "/m", Machine, local: "10.224.189.245");
+            await app.SendAsync(HttpMethod.Get, "/m", Machine, local: "::ffff:10.224.189.245", remote: "::ffff:10.224.7.7");
             var snap = app.App.Services.GetRequiredService<MachinePortLog>().Snapshot();
+            c.True(snap.Any(e => e.Route == "/m" && e.RemoteIps.Contains("10.224.7.7")), "log_mode_ipv4_mapped_addresses_shown_as_ipv4");
             c.True(snap.Any(e => e.Route == "/v" && e.LocalIp == "10.7.12.61" && !e.IsMachineApi && e.Count == 1),
                 "log_mode_allows_and_records: entry with local IP");
             c.True(snap.Any(e => e.Route == "/m" && e.LocalIp == "10.224.189.245" && e.IsMachineApi),

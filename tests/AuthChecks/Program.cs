@@ -3,6 +3,8 @@ using AuthChecks;
 // dotnet run --project tests/AuthChecks -- [nhóm ...]   (không đối số = tất cả)
 // Cần cluster test: powershell -File tests/AuthChecks/test-pg.ps1
 Console.OutputEncoding = System.Text.Encoding.UTF8;
+// Giống backend/Program.cs: kiểm thử chạy cùng chế độ timestamp của Npgsql như môi trường thật.
+AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 var groups = new (string Name, Func<Check, Task> Run)[]
 {
     ("schema", SchemaChecks.RunAsync),
@@ -11,6 +13,7 @@ var groups = new (string Name, Func<Check, Task> Run)[]
     ("access", AccessChecks.RunAsync),
     ("api", ApiChecks.RunAsync),
     ("coverage", CoverageChecks.RunAsync),
+    ("startup", StartupChecks.RunAsync),
 };
 
 var wanted = args.Length == 0 ? groups.Select(g => g.Name).ToHashSet() : args.ToHashSet();

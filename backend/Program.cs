@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Npgsql;
+using PMSystem2.Api.Auth;
 using PMSystem2.Api.Data;
 using PMSystem2.Api.Hubs;
 using PMSystem2.Api.Services;
@@ -24,8 +25,10 @@ builder.Configuration.AddJsonFile(
     optional: true,
     reloadOnChange: true);
 
-// Bind Kestrel to listen on all network interfaces (LAN & Localhost) on port 5000
-builder.WebHost.UseUrls("http://0.0.0.0:5000");
+// Two ports: machine API (Ports:MachinePort, default 5000) for Backup_Log2 / LineMonitor without login,
+// web API (Ports:WebPort, default 5100) for browsers with login. Ports:Mode log|enforce, see docs/deploy-auth.md.
+var portOptions = builder.Configuration.GetSection("Ports").Get<PortOptions>() ?? new PortOptions();
+builder.WebHost.ConfigureKestrel(o => AuthStartup.ConfigurePorts(o, portOptions));
 
 // Add Services to Container
 builder.Services.AddControllers()
@@ -67,6 +70,15 @@ if (string.IsNullOrWhiteSpace(connectionBuilder.Password) ||
 
 connectionString = connectionBuilder.ConnectionString;
 
+// Server command: PMSystem2.Api.exe create-admin [--username X] [--full-name "Y"] [--password-stdin]
+if (args.Length > 0 && args[0] == "create-admin")
+{
+    return await AdminCli.RunAsync(args, builder.Configuration);
+}
+
+// Login, accounts, permissions, CORS (origins from Auth:AllowedOrigins).
+builder.AddPms2Auth(connectionString);
+
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString, npgsqlOptions =>
         npgsqlOptions.EnableRetryOnFailure(
@@ -97,28 +109,18 @@ builder.Services.AddHostedService<PMSystem2.Api.Services.Cpk.CpkEngineService>()
 builder.Services.AddSingleton<QualitySummaryQueue>();
 builder.Services.AddHostedService<QualitySummaryService>();
 
-// Configure CORS for LAN access
-builder.Services.AddCors(options =>
-{
-    options.AddPolicy("AllowFrontend", policy =>
-    {
-        policy.SetIsOriginAllowed(_ => true) // Allow any LAN IP or origin
-              .AllowAnyHeader()
-              .AllowAnyMethod()
-              .AllowCredentials(); // Critical for SignalR WebSocket handshake
-    });
-});
-
 var app = builder.Build();
 
-// Configure HTTP pipeline
+// Configure HTTP pipeline. CORS, routing, cookie and the access check run first so that
+// swagger and static files are covered by the port / login rules too.
+app.UsePms2Auth();
+
 if (app.Environment.IsDevelopment() || true)
 {
     app.UseSwagger();
     app.UseSwaggerUI();
 }
 
-app.UseCors("AllowFrontend");
 app.UseStaticFiles();
 // wwwroot may not exist on the first startup. Register the upload directory
 // explicitly so files created after startup are immediately available and
@@ -133,8 +135,10 @@ app.UseStaticFiles(new StaticFileOptions
 app.UseAuthorization();
 
 app.MapControllers();
-app.MapHub<ProductionHub>("/hubs/production");
-app.MapHub<CommandHub>("/hubs/command");
+// Production hub: LineMonitor on the machine port, logged-in users on the web port.
+app.MapHub<ProductionHub>("/hubs/production").WithMetadata(new MachineApiAttribute(), new RequireLoginAttribute());
+// Command hub: Backup_Log2 PCs on the machine port only (admin on the web port).
+app.MapHub<CommandHub>("/hubs/command").WithMetadata(new MachineApiAttribute());
 
 // Initialize Database & Refresh Master Data Cache on Startup
 using (var scope = app.Services.CreateScope())
@@ -791,6 +795,12 @@ using (var scope = app.Services.CreateScope())
     {
         logger.LogError(ex, "An error occurred while initializing the database.");
     }
+
+    // Schema auth (accounts) after EnsureCreated: EnsureCreated only builds the tables when the
+    // database has none, so auth tables must not exist before it on a fresh database.
+    // Own try inside, never blocks the rest of the start-up.
+    await app.EnsureAuthSchemaAsync(logger);
 }
 
 app.Run();
+return 0;
