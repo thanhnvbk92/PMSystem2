@@ -1,0 +1,55 @@
+// Hàm thuần cho trang Trợ lý / bong bóng chat (có test node).
+import { canView } from '../../auth/permissions.js';
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Nhóm cuộc trò chuyện (đã sắp mới nhất trước) theo ngày lịch máy người dùng. Bỏ nhóm rỗng. */
+export const groupConversations = (list, now = new Date()) => {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const weekAgo = today - 7 * DAY;
+  const groups = [
+    { label: 'Hôm nay', items: [] },
+    { label: '7 ngày qua', items: [] },
+    { label: 'Cũ hơn', items: [] },
+  ];
+  for (const c of list) {
+    const t = new Date(c.updatedAt).getTime();
+    groups[t >= today ? 0 : t >= weekAgo ? 1 : 2].items.push(c);
+  }
+  return groups.filter(g => g.items.length > 0);
+};
+
+/** Tách luồng NDJSON (mảnh có thể bị cắt giữa dòng). push(text) nhiều lần, end() khi hết. */
+export const createNdjsonParser = (onEvent) => {
+  let buf = '';
+  const handle = (line) => {
+    if (!line.trim()) return;
+    let ev;
+    try {
+      ev = JSON.parse(line);
+    } catch {
+      ev = { error: 'Phản hồi không hợp lệ từ trợ lý' };
+    }
+    onEvent(ev);
+  };
+  return {
+    push(text) {
+      buf += text;
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i);
+        buf = buf.slice(i + 1);
+        handle(line);
+      }
+    },
+    end() {
+      const rest = buf;
+      buf = '';
+      handle(rest);
+    },
+  };
+};
+
+/** Bong bóng chat: cần quyền xem Trợ lý, không phải tài khoản màn hình, không hiện trên chính trang Trợ lý. */
+export const shouldShowBubble = (me, tab) =>
+  Boolean(me) && me.kind !== 'screen' && canView(me, 'pmai/chat') && tab !== 'pmai/chat';

@@ -1,0 +1,69 @@
+// Gọi PM-AI (:8082) trực tiếp từ trình duyệt; cookie đăng nhập FCT System (pms2_auth) đi kèm vì cùng máy chủ.
+// VITE_PMAI_PORT cho phép chạy thử với PM-AI ở cổng khác.
+import { api } from './api';
+import { createNdjsonParser } from '../components/pmai/chatUtils';
+
+const host = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
+const port = import.meta.env?.VITE_PMAI_PORT || '8082';
+
+export const PMAI_ORIGIN = `http://${host}:${port}`;
+const WEB = `${PMAI_ORIGIN}/api/web`;
+const conv = (id) => `${WEB}/conversations/${id}`;
+
+export const PmaiApi = {
+  me: () => api.get(`${WEB}/me`).then(r => r.data),
+  conversations: (q) => api.get(`${WEB}/conversations`, { params: { q: q || undefined } }).then(r => r.data),
+  create: (mode) => api.post(`${WEB}/conversations`, { mode }).then(r => r.data),
+  rename: (id, title) => api.patch(conv(id), { title }),
+  remove: (id) => api.delete(conv(id)),
+  messages: (id) => api.get(`${conv(id)}/messages`).then(r => r.data),
+  zalo: () => api.get(`${WEB}/zalo`).then(r => r.data),
+  zaloLink: (code) => api.post(`${WEB}/zalo/link`, { code }).then(r => r.data),
+  zaloAlerts: (on) => api.post(`${WEB}/zalo/alerts`, { on }),
+  zaloUnlink: () => api.post(`${WEB}/zalo/unlink`),
+  zaloAdminUnlink: (chatId) => api.post(`${WEB}/zalo/admin-unlink`, { chatId }),
+};
+
+/** Lỗi API thành câu tiếng Việt để hiện. */
+export const errorText = (err, fallback = 'Không kết nối được trợ lý (PM-AI)') =>
+  err?.response?.data?.message || err?.message || fallback;
+
+/**
+ * Gửi câu hỏi (hoặc hỏi lại câu cuối) và đọc câu trả lời dạng NDJSON.
+ * onEvent nhận {t} (mảnh chữ), {done, content} hoặc {error}. Hủy bằng signal (nút Dừng) thì trả về bình thường.
+ */
+export async function streamReply({ conversationId, content, regenerate = false, signal, onEvent }) {
+  const url = `${conv(conversationId)}/${regenerate ? 'regenerate' : 'messages'}`;
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'X-PMS2': '1' },
+      body: JSON.stringify({ content, host: window.location.hostname }),
+      signal,
+    });
+    if (!res.ok) {
+      let data = {};
+      try { data = await res.json(); } catch { /* không phải JSON */ }
+      if (res.status === 401) window.dispatchEvent(new Event('pms2:unauthorized'));
+      else if (res.status === 403 && data.code === 'must_change_password') window.dispatchEvent(new Event('pms2:must-change'));
+      const err = new Error(data.message || `Lỗi ${res.status}`);
+      err.status = res.status;
+      err.code = data.code;
+      throw err;
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    const parser = createNdjsonParser(onEvent);
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parser.push(decoder.decode(value, { stream: true }));
+    }
+    parser.push(decoder.decode());
+    parser.end();
+  } catch (err) {
+    if (err?.name === 'AbortError') return;
+    throw err;
+  }
+}
