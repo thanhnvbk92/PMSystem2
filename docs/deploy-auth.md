@@ -54,7 +54,7 @@ Khóa chỉ dùng được từ chính máy chủ và chỉ cho lệnh GET. PM-A
 ## 3. Ghi số liệu trước triển khai
 
 ```powershell
-& "C:\Program Files\PostgreSQL\16\bin\psql.exe" -U postgres -d pmsystem2 -c "select count(*) as pcb_10_phut from pcb_results where created_at > now() - interval '10 minutes';" -c "select count(*) as may_ket_noi from machine_status where is_connected;"
+& "C:\Program Files\PostgreSQL\16\bin\psql.exe" -U postgres -d pmsystem2 -c "select count(*) as pcb_10_phut from pcb_results where inspect_time > localtimestamp - interval '10 minutes' and inspect_time < localtimestamp + interval '1 hour';" -c "select count(*) as may_ket_noi from machine_status where is_connected;"
 ```
 
 Ghi lại hai con số (`pcb_10_phut`, `may_ket_noi`) để so ở bước 6.
