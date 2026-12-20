@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Maximize2, Plus, X } from 'lucide-react';
-import assistantAvatar from '../../assets/mai-avatar.jpg'; // ảnh AI tạo, Pixabay #9616093 (Pixabay Content License)
+import assistantAvatar from '../../assets/mai-avatar.jpg'; // ảnh AI tạo, Pixabay #9616092 (Pixabay Content License)
 import { useAuth } from '../../auth/AuthContext';
 import ChatView from './ChatView';
 import { OPEN_KEY } from './ChatPage';
