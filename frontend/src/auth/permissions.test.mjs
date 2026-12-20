@@ -56,3 +56,14 @@ test('admin_module_requires_accounts_manage', () => {
   assert.deepEqual(withIt.map(m => m.id), ['admin']);
   assert.deepEqual(ids(withIt), adminIds);
 });
+
+test('pmai_module_hidden_for_screen_accounts', () => {
+  const ids = (me) => visibleModules(MODULES, me).map(m => m.id);
+  const screen = { kind: 'screen', isAdmin: false, permissions: { 'pmai/chat': 'view', dashboard: 'view' } };
+  assert.ok(!ids(screen).includes('pmai'));
+  assert.ok(ids(screen).includes('fct'));
+  const user = { kind: 'person', isAdmin: false, permissions: { 'pmai/chat': 'view' } };
+  const pmai = visibleModules(MODULES, user).find(m => m.id === 'pmai');
+  assert.deepEqual(pmai.groups.flatMap(g => g.items.map(i => i.id)), ['pmai/chat']);
+  assert.ok(ids({ kind: 'person', isAdmin: true, permissions: {} }).includes('pmai'));
+});

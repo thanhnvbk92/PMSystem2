@@ -39,6 +39,9 @@ public static class PermissionChecks
         c.True(!any.HasAny(PermLevel.Edit, "dashboard", "analytics"), "has_any: edit false");
         c.True(!PermissionSet.None.HasAnyView, "none_has_nothing");
 
+        c.True(Permissions.IsKnown("pmai/chat") && Permissions.IsKnown("pmai/zalo")
+            && !Permissions.IsSpecial("pmai/chat"), "pmai_pages_declared");
+
         var fromJs = ModulesJsPageIds();
         var pages = Permissions.Pages.Select(p => p.Key).ToHashSet();
         var missing = fromJs.Except(pages).ToList();

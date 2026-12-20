@@ -14,10 +14,12 @@ export const canEdit = (me, pageId) => level(me, pageId) >= 2;
 /** Quyền đặc biệt (machine.control, accounts.manage) chỉ có ở mức Sửa. */
 export const hasSpecial = (me, key) => level(me, key) >= 2;
 
-/** Module chỉ giữ trang được xem; bỏ nhóm/module rỗng. Module có `requires` cần quyền đặc biệt đó. */
+/** Module chỉ giữ trang được xem; bỏ nhóm/module rỗng. Module có `requires` cần quyền đặc biệt đó;
+ *  module `screenHidden` không hiện với tài khoản màn hình. */
 export const visibleModules = (modules, me) =>
   modules
     .filter(m => !m.requires || hasSpecial(me, m.requires))
+    .filter(m => !(m.screenHidden && me?.kind === 'screen'))
     .map(m => ({
       ...m,
       groups: m.groups

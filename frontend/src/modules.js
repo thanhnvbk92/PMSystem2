@@ -1,7 +1,7 @@
 import {
   Activity, BarChart3, Search, Gauge, ClipboardCheck, ShieldAlert, Terminal, Database,
   Layers, Cpu, Radio, Box, Tag, FileText, Sliders, HardDrive, Building2, Monitor, List, Wrench,
-  ShieldCheck, Users, UsersRound, ScrollText
+  ShieldCheck, Users, UsersRound, ScrollText, Bot, MessageSquare, Smartphone
 } from 'lucide-react';
 
 // Modules shown as tiles on the home page. Each module has its own sidebar with its pages.
@@ -102,6 +102,25 @@ export const MODULES = [
         label: 'Bảo trì',
         items: [
           { id: 'pin-maintenance-config', label: 'Cấu Hình Pin / BOM', icon: Wrench, color: 'text-amber-700', activeBg: 'from-amber-600 to-orange-600' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'pmai',
+    title: 'PM-AI',
+    description: 'Trợ lý AI cho nhân viên PM: hỏi số liệu NTF/Re-test, tra sự cố, nhận trả lời qua Zalo.',
+    icon: Bot,
+    gradient: 'from-violet-600 to-indigo-600',
+    color: 'text-violet-700',
+    // Tài khoản màn hình được xem mọi trang, nhưng không dùng trợ lý (PM-AI cũng chặn).
+    screenHidden: true,
+    groups: [
+      {
+        label: 'Trợ lý AI',
+        items: [
+          { id: 'pmai/chat', label: 'Trợ Lý', icon: MessageSquare, color: 'text-violet-700', activeBg: 'from-violet-600 to-indigo-600' },
+          { id: 'pmai/zalo', label: 'Cài Đặt Zalo', icon: Smartphone, color: 'text-violet-700', activeBg: 'from-violet-600 to-indigo-600' },
         ],
       },
     ],

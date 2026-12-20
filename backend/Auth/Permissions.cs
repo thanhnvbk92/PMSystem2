@@ -42,6 +42,9 @@ public static class Permissions
         new("master/device-types", "Device Types", "master", false),
         new("master/devices", "Devices", "master", false),
         new("pin-maintenance-config", "Cấu Hình Pin / BOM", "master", false),
+
+        new("pmai/chat", "Trợ Lý AI", "pmai", false),
+        new("pmai/zalo", "Cài Đặt Zalo", "pmai", false),
     ];
 
     public static readonly IReadOnlyList<PermissionDef> All =
