@@ -138,6 +138,8 @@ public sealed class AccessMiddleware(
             // (PM-AI đọc swagger.json để phát hiện API mới); còn lại chỉ admin.
             if (ctx.Request.Path.StartsWithSegments("/uploads")) return perms.Has("improvements", PermLevel.View);
             if (ctx.Request.Path.StartsWithSegments("/swagger")) return perms.IsAdmin || isService;
+            // Route /api không tồn tại không chứa dữ liệu: cho qua để routing trả 404 (PM-AI dựa vào 404 để tự tính thay).
+            if (ctx.Request.Path.StartsWithSegments("/api")) return true;
             return perms.IsAdmin;
         }
         switch (RuleOf(meta))

@@ -147,6 +147,11 @@ public static class AccessChecks
                 "service_key_only_listed_pages");
             c.Equal(HttpStatusCode.NotFound, (await app.SendAsync(HttpMethod.Get, "/swagger/v1/swagger.json", remote: "127.0.0.1", csrf: false, headers: key)).StatusCode,
                 "service_key_can_read_swagger (PM-AI apiwatch; 404 = qua được lớp quyền)");
+            // PM-AI gọi route chưa có (ntf-worst, jig-trend) và chờ 404 để tự tính thay; 403 làm hỏng đồng bộ cảnh báo.
+            c.Equal(HttpStatusCode.NotFound, (await app.SendAsync(HttpMethod.Get, "/api/v1/production/dashboard/ntf-worst", remote: "127.0.0.1", csrf: false, headers: key)).StatusCode,
+                "service_key_unknown_api_route_is_404");
+            c.Equal(HttpStatusCode.Unauthorized, (await app.SendAsync(HttpMethod.Get, "/api/v1/production/dashboard/ntf-worst", csrf: false)).StatusCode,
+                "anonymous_unknown_api_route_still_401");
             c.Equal(HttpStatusCode.Forbidden, (await app.SendAsync(HttpMethod.Get, "/uploads/a.png", remote: "127.0.0.1", csrf: false, headers: key)).StatusCode,
                 "service_key_no_uploads_without_permission");
             c.Equal(HttpStatusCode.Unauthorized, (await app.SendAsync(HttpMethod.Get, "/v", remote: "127.0.0.1", csrf: false,
