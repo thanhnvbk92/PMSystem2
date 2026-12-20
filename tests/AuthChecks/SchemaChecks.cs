@@ -32,8 +32,11 @@ public static class SchemaChecks
             c.Equal<bool?>(false, viewIsAdmin, "default_groups_seeded: 'Chỉ xem' not admin");
 
             var perms = await ViewOnlyPermissionsAsync(ds);
-            c.True(perms.Count > 0, "default_groups_seeded: 'Chỉ xem' has permissions");
             c.True(perms.All(p => p.Level == "view"), "default_groups_seeded: 'Chỉ xem' only view");
+            var expected = Permissions.Pages.Select(p => p.Key).OrderBy(k => k).ToList();
+            var actual = perms.Select(p => p.Key).OrderBy(k => k).ToList();
+            c.True(expected.Count > 0 && expected.SequenceEqual(actual),
+                "default_groups_seeded: 'Chỉ xem' = view on every page");
         });
 
         await c.Run("no_public_objects", async () =>

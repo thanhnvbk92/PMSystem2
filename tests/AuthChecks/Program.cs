@@ -6,6 +6,7 @@ Console.OutputEncoding = System.Text.Encoding.UTF8;
 var groups = new (string Name, Func<Check, Task> Run)[]
 {
     ("schema", SchemaChecks.RunAsync),
+    ("permissions", PermissionChecks.RunAsync),
 };
 
 var wanted = args.Length == 0 ? groups.Select(g => g.Name).ToHashSet() : args.ToHashSet();

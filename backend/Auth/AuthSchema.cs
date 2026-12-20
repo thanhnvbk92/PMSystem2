@@ -64,7 +64,7 @@ public static class AuthSchema
         """;
 
     /// <summary>Quyền Xem mặc định của nhóm "Chỉ xem" (chỉ chèn khi nhóm vừa được tạo).</summary>
-    internal static IEnumerable<string> ViewOnlyDefaults() => new[] { "dashboard" };
+    internal static IEnumerable<string> ViewOnlyDefaults() => Permissions.Pages.Select(p => p.Key);
 
     public static async Task EnsureAsync(NpgsqlDataSource ds, CancellationToken ct = default)
     {
