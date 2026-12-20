@@ -125,7 +125,8 @@ Cấu hình `MachinePort:Mode`:
 
 Tạo bảng theo **đúng cách backend đang làm**: câu lệnh `CREATE SCHEMA/TABLE IF NOT EXISTS` chạy lúc
 khởi động trong `Program.cs` (backend dùng `EnsureCreated()` + SQL thô, **không có lịch sử
-migration** — không được gọi `Migrate()`). Đọc/ghi bằng EF Core (entity map vào schema `auth`).
+migration** — không được gọi `Migrate()`). Đọc/ghi bằng Npgsql với SQL tường minh (lớp `AuthStore`),
+không qua `AppDbContext` — *lựa chọn của builder khi triển khai: các bảng auth nhỏ, SQL dễ kiểm tra.*
 
 - `auth.users`: id, `username` (mã nhân viên, duy nhất, không phân biệt hoa thường), `full_name`,
   `department`, `email` (tùy chọn), `password_hash`, `status` (`pending` | `active` | `rejected` | `locked`),
@@ -238,7 +239,7 @@ PM-AI đang gọi `http://127.0.0.1:5000` để lấy số liệu NTF/RTY. Sau t
 
 ## 8. Triển khai
 
-1. EF migration tạo schema `auth` (chỉ thêm, không đụng `public`).
+1. Backend tự tạo schema `auth` lúc khởi động (`CREATE … IF NOT EXISTS`; chỉ thêm, không đụng `public`).
 2. Chạy lệnh `create-admin` tạo tài khoản admin đầu tiên. Nhóm tạo sẵn: **"Quản trị"** và
    **"Chỉ xem"** (Xem mọi trang FCT Analysis + Giám sát PC + Master Data, không Sửa, không quyền
    đặc biệt) — dùng cho tài khoản màn hình và người mới duyệt khi chưa rõ quyền. Các nhóm khác anh tự
