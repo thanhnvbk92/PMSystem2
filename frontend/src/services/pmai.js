@@ -22,6 +22,8 @@ export const PmaiApi = {
   zaloAlerts: (on) => api.post(`${WEB}/zalo/alerts`, { on }),
   zaloUnlink: () => api.post(`${WEB}/zalo/unlink`),
   zaloAdminUnlink: (chatId) => api.post(`${WEB}/zalo/admin-unlink`, { chatId }),
+  zaloBotToken: (token) => api.post(`${WEB}/zalo/bot-token`, { token }).then(r => r.data),
+  zaloBotOff: () => api.post(`${WEB}/zalo/bot-off`).then(r => r.data),
   imageUrl: (id) => `${WEB}/images/${id}`,
 };
 
