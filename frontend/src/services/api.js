@@ -1,14 +1,40 @@
 import axios from 'axios';
+import { API_ORIGIN } from './origin';
 
-const API_HOST = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
-const API_BASE_URL = `http://${API_HOST}:5000/api/v1`;
+const API_BASE_URL = `${API_ORIGIN}/api/v1`;
 
+// Cookie đăng nhập (pms2_auth) đi kèm mọi request; X-PMS2 chống CSRF cho request ghi.
 export const api = axios.create({
   baseURL: API_BASE_URL,
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
+    'X-PMS2': '1',
   },
 });
+
+// 401 → về trang đăng nhập; 403 must_change_password → trang đổi mật khẩu;
+// 403 forbidden khi ghi → báo không có quyền (lỗi đọc để từng trang tự xử lý).
+api.interceptors.response.use(
+  (res) => res,
+  (error) => {
+    const status = error.response?.status;
+    const code = error.response?.data?.code;
+    const url = error.config?.url || '';
+    const method = (error.config?.method || 'get').toLowerCase();
+    const isAuthCall = url.includes('/api/auth/');
+    if (typeof window !== 'undefined') {
+      if (status === 401 && !isAuthCall) {
+        window.dispatchEvent(new Event('pms2:unauthorized'));
+      } else if (status === 403 && code === 'must_change_password') {
+        window.dispatchEvent(new Event('pms2:must-change'));
+      } else if (status === 403 && code === 'forbidden' && method !== 'get') {
+        window.alert(error.response?.data?.message || 'Bạn không có quyền thực hiện thao tác này');
+      }
+    }
+    return Promise.reject(error);
+  },
+);
 
 export const MasterDataApi = {
   getBuyers: () => api.get('/master/buyers').then(res => res.data),

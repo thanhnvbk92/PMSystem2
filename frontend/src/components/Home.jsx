@@ -6,11 +6,14 @@ import { MachinesApi } from '../services/api';
 // Plain left clicks switch page in place; Ctrl/middle clicks keep the real link (new tab).
 const isPlainClick = (event) => event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
 
-export default function Home({ setActiveTab, summaryData, counts = {} }) {
+// modules: chỉ các module/trang người dùng được xem (visibleModules).
+export default function Home({ setActiveTab, summaryData, counts = {}, modules = MODULES }) {
   const [pcs, setPcs] = useState(null);
+  const showPc = modules.some(m => m.id === 'pc');
   useEffect(() => {
+    if (!showPc) return;
     MachinesApi.getAll().then(r => setPcs(r.machines || [])).catch(() => setPcs(null));
-  }, []);
+  }, [showPc]);
 
   const highlights = {
     pc: pcs
@@ -37,7 +40,12 @@ export default function Home({ setActiveTab, summaryData, counts = {} }) {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-        {MODULES.map(module => {
+        {modules.length === 0 && (
+          <div className="glass-panel border border-slate-200 p-6 text-sm text-slate-600 md:col-span-2 xl:col-span-3">
+            Tài khoản của bạn chưa được cấp quyền xem trang nào. Liên hệ quản trị viên.
+          </div>
+        )}
+        {modules.map(module => {
           const Icon = module.icon;
           const items = moduleItems(module);
           const first = items[0];

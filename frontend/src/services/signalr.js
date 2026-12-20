@@ -1,7 +1,9 @@
 import * as signalR from '@microsoft/signalr';
 
-const SIGNALR_HOST = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
-const HUB_URL = `http://${SIGNALR_HOST}:5000/hubs/production`;
+import { API_ORIGIN } from './origin';
+
+// Hub trên cổng web: cần cookie đăng nhập; negotiate là POST nên gửi kèm X-PMS2.
+const HUB_URL = `${API_ORIGIN}/hubs/production`;
 
 let connection = null;
 let retryTimer = null;
@@ -78,6 +80,8 @@ export const initSignalR = (onPcbResultReceived, onStatsReceived, onStateChange,
   connection = new signalR.HubConnectionBuilder()
     .withUrl(HUB_URL, {
       skipNegotiation: false,
+      withCredentials: true,
+      headers: { 'X-PMS2': '1' },
       transport: signalR.HttpTransportType.WebSockets | signalR.HttpTransportType.LongPolling,
     })
     .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
@@ -127,6 +131,17 @@ export const initSignalR = (onPcbResultReceived, onStatsReceived, onStateChange,
   startConnection();
 
   return connection;
+};
+
+/** Đăng xuất: ngắt kết nối và không tự kết nối lại. */
+export const stopSignalR = async () => {
+  if (retryTimer) { window.clearTimeout(retryTimer); retryTimer = null; }
+  const c = connection;
+  connection = null;
+  Object.keys(callbacks).forEach((k) => { callbacks[k] = null; });
+  if (c) {
+    try { await c.stop(); } catch { /* đã ngắt */ }
+  }
 };
 
 export const subscribeLine = async (lineId) => {

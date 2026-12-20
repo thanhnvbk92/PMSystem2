@@ -14,7 +14,10 @@ import Home from './components/Home';
 import PcMonitor from './components/PcMonitor';
 import DiskCleanup from './components/DiskCleanup';
 import PinMaintenance from './components/PinMaintenance';
-import { HOME_TAB, moduleOfTab, itemOfTab, normalizeTab } from './modules';
+import NoAccess from './components/NoAccess';
+import { HOME_TAB, MODULES, moduleOfTab, itemOfTab, normalizeTab } from './modules';
+import { useAuth } from './auth/AuthContext';
+import { canOpenTab, canView, visibleModules } from './auth/permissions';
 import { MasterDataApi, ProductionApi } from './services/api';
 import { initSignalR } from './services/signalr';
 import * as signalR from '@microsoft/signalr';
@@ -40,6 +43,10 @@ const getTodayRange = () => {
 const getInitialTab = () => normalizeTab(window.location.hash.replace('#', '')) || HOME_TAB;
 
 export default function App() {
+  const { me } = useAuth();
+  // Số liệu sản xuất (summary / latest / hourly / counters) chỉ tải khi được xem một trang dùng nó.
+  const canProduction = canView(me, 'dashboard') || canView(me, 'analytics') || canView(me, 'pcb-search');
+  const visibleMods = useMemo(() => visibleModules(MODULES, me), [me]);
   const appInitializedRef = useRef(false);
   const lastProductionFilterRef = useRef(null);
   const productionRequestRef = useRef(0);
@@ -188,6 +195,7 @@ export default function App() {
 
   // Load Production Summary & Logs
   const loadProductionData = useCallback(async () => {
+    if (!canProduction) return;
     const requestId = ++productionRequestRef.current;
     const loadStarted = performance.now();
     setProductionLoadInfo(prev => ({ ...prev, loading: true }));
@@ -217,10 +225,10 @@ export default function App() {
       console.error('Failed to load Production Data:', err);
       setProductionLoadInfo(prev => ({ ...prev, loading: false, durationMs: performance.now() - loadStarted }));
     }
-  }, [activeLineId, activeStationId, activeStartDate, activeEndDate]);
+  }, [activeLineId, activeStationId, activeStartDate, activeEndDate, canProduction]);
 
   const refreshProductionCounters = useCallback(async () => {
-    if (counterSyncInFlightRef.current) return;
+    if (!canProduction || counterSyncInFlightRef.current) return;
     counterSyncInFlightRef.current = true;
     try {
       const counters = await ProductionApi.getCounters(
@@ -231,7 +239,7 @@ export default function App() {
     } finally {
       counterSyncInFlightRef.current = false;
     }
-  }, [activeLineId, activeStationId, activeStartDate, activeEndDate]);
+  }, [activeLineId, activeStationId, activeStartDate, activeEndDate, canProduction]);
 
   useEffect(() => {
     const timer = window.setInterval(refreshProductionCounters, 5000);
@@ -388,8 +396,11 @@ export default function App() {
   }, []);
 
   const isHome = activeTab === HOME_TAB;
-  const activeModule = moduleOfTab(activeTab);
-  const masterSubTab = activeTab.startsWith('master/') ? activeTab.slice('master/'.length) : null;
+  const allowed = isHome || canOpenTab(MODULES, me, activeTab);
+  // Sidebar chỉ hiện các trang được xem của module đang mở.
+  const activeModule = visibleMods.find(m => m.id === moduleOfTab(activeTab)?.id) || null;
+  const shownTab = allowed ? activeTab : null;
+  const masterSubTab = allowed && activeTab.startsWith('master/') ? activeTab.slice('master/'.length) : null;
 
   return (
     <div className="min-h-screen w-full bg-slate-50 text-slate-900 flex relative overflow-x-hidden">
@@ -454,9 +465,11 @@ export default function App() {
 
         {/* Main Tab Content */}
         <main className="flex-1 w-full max-w-[1920px]">
-          {isHome && <Home setActiveTab={setActiveTab} summaryData={summary} counts={masterCounts} />}
+          {isHome && <Home setActiveTab={setActiveTab} summaryData={summary} counts={masterCounts} modules={visibleMods} />}
 
-          {activeTab === 'dashboard' && (
+          {!allowed && <NoAccess onHome={() => setActiveTab(HOME_TAB)} />}
+
+          {shownTab === 'dashboard' && (
             <Dashboard
               summary={summary}
               hourlyStats={hourlyStats}
@@ -470,7 +483,7 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'analytics' && (
+          {shownTab === 'analytics' && (
             <Analytics
               lines={lines}
               stations={stations}
@@ -481,7 +494,7 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'pcb-search' && (
+          {shownTab === 'pcb-search' && (
             <PcbSearch
               latestLogs={latestLogs}
               lines={lines}
@@ -491,21 +504,21 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'cpk' && <Cpk lines={lines} stations={stations} channels={channels} />}
+          {shownTab === 'cpk' && <Cpk lines={lines} stations={stations} channels={channels} />}
 
-          {activeTab === 'txpower' && <TxPowerAnalysis lines={lines} stations={stations} />}
+          {shownTab === 'txpower' && <TxPowerAnalysis lines={lines} stations={stations} />}
 
-          {activeTab === 'improvements' && <Improvements lines={lines} stations={stations} models={models} onAnalyze={openImprovementAnalytics} />}
+          {shownTab === 'improvements' && <Improvements lines={lines} stations={stations} models={models} onAnalyze={openImprovementAnalytics} />}
 
-          {activeTab === 'invalid-results' && <InvalidPcbResults />}
+          {shownTab === 'invalid-results' && <InvalidPcbResults />}
 
-          {(activeTab === 'pc-overview' || activeTab === 'pc-list') && (
-            <PcMonitor view={activeTab === 'pc-list' ? 'list' : 'overview'} channels={channels} stations={stations} lines={lines} onMasterDataChanged={loadMasterData} />
+          {(shownTab === 'pc-overview' || shownTab === 'pc-list') && (
+            <PcMonitor view={shownTab === 'pc-list' ? 'list' : 'overview'} channels={channels} stations={stations} lines={lines} onMasterDataChanged={loadMasterData} />
           )}
 
-          {activeTab === 'pc-disk-cleanup' && <DiskCleanup channels={channels} />}
+          {shownTab === 'pc-disk-cleanup' && <DiskCleanup channels={channels} />}
 
-          {activeTab === 'command' && (
+          {shownTab === 'command' && (
             <CommandControl
               lines={lines}
               stations={stations}
@@ -514,9 +527,9 @@ export default function App() {
             />
           )}
 
-          {(activeTab === 'pin-maintenance' || activeTab === 'pin-maintenance-config') && (
+          {(shownTab === 'pin-maintenance' || shownTab === 'pin-maintenance-config') && (
             <PinMaintenance
-              initialTab={activeTab === 'pin-maintenance-config' ? 'config' : 'monitor'}
+              initialTab={shownTab === 'pin-maintenance-config' ? 'config' : 'monitor'}
               lines={lines}
               stations={stations}
               channels={channels}

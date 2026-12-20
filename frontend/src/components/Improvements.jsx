@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, BarChart3, CheckCircle2, ClipboardCheck, Download, LineChart as LineChartIcon, Pencil, Plus, RefreshCw, Target, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ImprovementApi } from '../services/api';
+import { API_ORIGIN } from '../services/origin';
 
 const isoDay = (date) => {
   const local = new Date(date);
@@ -153,11 +154,11 @@ export default function Improvements({ lines, stations, models = [], onAnalyze }
     } catch (e2) { setFormError(e2.response?.data?.error || 'Không thể cập nhật hành động cải tiến.'); }
     finally { setSaving(false); }
   };
-  const assetUrl = (url) => !url || url.startsWith('http') ? url : `http://${window.location.hostname}:5000${url}`;
+  const assetUrl = (url) => !url || url.startsWith('http') ? url : `${API_ORIGIN}${url}`;
   const openImageZoom = (url, title) => { setZoomImage({ url: assetUrl(url), title }); setZoomScale(1); };
   const downloadImage = async (url, title) => {
     try {
-      const response = await fetch(assetUrl(url));
+      const response = await fetch(assetUrl(url), { credentials: 'include' });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const blobUrl = URL.createObjectURL(await response.blob());
       const link = document.createElement('a');
