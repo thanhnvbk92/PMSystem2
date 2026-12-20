@@ -25,8 +25,8 @@ export const PmaiApi = {
 };
 
 /** Lỗi API thành câu tiếng Việt để hiện. */
-export const errorText = (err, fallback = 'Không kết nối được trợ lý (PM-AI)') =>
-  err?.response?.data?.message || err?.message || fallback;
+export const errorText = (err, fallback = 'Không kết nối được trợ lý (PM-AI). Thử lại sau.') =>
+  err?.response?.data?.message || (err?.code === 'ERR_NETWORK' ? fallback : err?.message) || fallback;
 
 /**
  * Gửi câu hỏi (hoặc hỏi lại câu cuối) và đọc câu trả lời dạng NDJSON.
@@ -64,6 +64,7 @@ export async function streamReply({ conversationId, content, regenerate = false,
     parser.end();
   } catch (err) {
     if (err?.name === 'AbortError') return;
+    if (err instanceof TypeError) throw new Error('Không kết nối được trợ lý (PM-AI). Thử lại sau.');
     throw err;
   }
 }

@@ -88,6 +88,8 @@ export default function useConversation(conversationId, onChanged) {
         await reload(id);
       }
     } catch (err) {
+      // Không gửi được (mạng / PM-AI tắt): bỏ tin tạm để không kẹt "Đang trả lời…".
+      setMessages(prev => prev.filter(m => m.id !== pendingId));
       setError(errorText(err));
       await reload(id);
     } finally {
