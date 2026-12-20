@@ -3,6 +3,8 @@ import {
   HardDrive, Plus, Trash2, Save, RefreshCw, Eye, Eraser, X, AlertTriangle, CheckCircle2, Info, Search
 } from 'lucide-react';
 import { DiskCleanupApi, MachinesApi } from '../services/api';
+import { useAuth, useCan } from '../auth/AuthContext';
+import { hasSpecial } from '../auth/permissions';
 
 // ---------------------------------------------------------------- helpers
 
@@ -77,6 +79,10 @@ export default function DiskCleanup({ channels = [] }) {
   const [saving, setSaving] = useState(false);
   const [command, setCommand] = useState(null); // { pc, kind }
   const [ruleDetail, setRuleDetail] = useState(null);
+  const { me } = useAuth();
+  const canEdit = useCan('pc-disk-cleanup').edit;
+  // Lệnh disk.cleanup.*: Sửa ở trang này hoặc quyền điều khiển máy (giống backend).
+  const canCommand = canEdit || hasSpecial(me, 'machine.control');
 
   const loadReports = useCallback(async () => {
     try {
@@ -164,16 +170,16 @@ export default function DiskCleanup({ channels = [] }) {
           <HardDrive className="w-5 h-5 text-teal-700" />
           <h2 className="text-sm font-bold text-slate-800">Tự động dọn ổ cứng</h2>
           <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer select-none">
-            <input type="checkbox" checked={!!draft.enabled} onChange={e => update({ enabled: e.target.checked })} className="w-4 h-4 accent-teal-600" />
+            <input type="checkbox" disabled={!canEdit} checked={!!draft.enabled} onChange={e => update({ enabled: e.target.checked })} className="w-4 h-4 accent-teal-600" />
             {draft.enabled ? <span className="text-emerald-700">Đang bật</span> : <span className="text-slate-500">Đang tắt</span>}
           </label>
           <span className="text-[11px] text-slate-500 ml-auto">Áp dụng cho toàn bộ PC · Cập nhật: {formatTime(saved?.updatedAt)}</span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <NumberField label="Bắt đầu xóa khi ổ dùng từ" suffix="%" value={draft.triggerUsedPercent} onChange={v => update({ triggerUsedPercent: v })} />
-          <NumberField label="Dừng khi ổ dùng còn (ngưỡng OK)" suffix="%" value={draft.okUsedPercent} onChange={v => update({ okUsedPercent: v })} />
-          <NumberField label="Chu kỳ kiểm tra" suffix="phút" value={draft.checkIntervalMinutes} onChange={v => update({ checkIntervalMinutes: v })} />
+          <NumberField label="Bắt đầu xóa khi ổ dùng từ" suffix="%" value={draft.triggerUsedPercent} disabled={!canEdit} onChange={v => update({ triggerUsedPercent: v })} />
+          <NumberField label="Dừng khi ổ dùng còn (ngưỡng OK)" suffix="%" value={draft.okUsedPercent} disabled={!canEdit} onChange={v => update({ okUsedPercent: v })} />
+          <NumberField label="Chu kỳ kiểm tra" suffix="phút" value={draft.checkIntervalMinutes} disabled={!canEdit} onChange={v => update({ checkIntervalMinutes: v })} />
         </div>
 
         <div className="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-3 flex gap-2">
@@ -189,9 +195,9 @@ export default function DiskCleanup({ channels = [] }) {
       <div className="glass-panel border border-slate-200 p-5 space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-sm font-bold text-slate-800">Quy tắc xóa ({draft.rules.length})</h3>
-          <button onClick={addRule} className="ml-auto px-3 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold flex items-center gap-1.5">
+          {canEdit && <button onClick={addRule} className="ml-auto px-3 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold flex items-center gap-1.5">
             <Plus className="w-3.5 h-3.5" /> Thêm quy tắc
-          </button>
+          </button>}
         </div>
         <div className="overflow-x-auto rounded-xl border border-slate-200">
           <table className="w-full text-left text-[11px]">
@@ -210,13 +216,13 @@ export default function DiskCleanup({ channels = [] }) {
                 const s = ruleStats[rule.id];
                 return (
                   <tr key={rule.id} className={`[&>td]:px-2 [&>td]:py-1.5 align-middle ${rule.enabled ? '' : 'opacity-50'}`}>
-                    <td><input type="checkbox" checked={rule.enabled} onChange={e => updateRule(rule.id, { enabled: e.target.checked })} className="w-4 h-4 accent-teal-600" /></td>
-                    <td><input value={rule.name} onChange={e => updateRule(rule.id, { name: e.target.value })} placeholder="Ảnh tạm" className={inputCls + ' w-28'} /></td>
-                    <td><input value={rule.folder} onChange={e => updateRule(rule.id, { folder: e.target.value })} placeholder="D:\LGE\Temp" className={inputCls + ' w-56 font-mono'} /></td>
-                    <td><input value={rule.pattern} onChange={e => updateRule(rule.id, { pattern: e.target.value })} placeholder="*.bmp;*.tmp" className={inputCls + ' w-28 font-mono'} /></td>
-                    <td className="text-center"><input type="checkbox" checked={rule.includeSubfolders} onChange={e => updateRule(rule.id, { includeSubfolders: e.target.checked })} className="w-4 h-4 accent-teal-600" /></td>
+                    <td><input type="checkbox" checked={rule.enabled} disabled={!canEdit} onChange={e => updateRule(rule.id, { enabled: e.target.checked })} className="w-4 h-4 accent-teal-600" /></td>
+                    <td><input value={rule.name} disabled={!canEdit} onChange={e => updateRule(rule.id, { name: e.target.value })} placeholder="Ảnh tạm" className={inputCls + ' w-28'} /></td>
+                    <td><input value={rule.folder} disabled={!canEdit} onChange={e => updateRule(rule.id, { folder: e.target.value })} placeholder="D:\LGE\Temp" className={inputCls + ' w-56 font-mono'} /></td>
+                    <td><input value={rule.pattern} disabled={!canEdit} onChange={e => updateRule(rule.id, { pattern: e.target.value })} placeholder="*.bmp;*.tmp" className={inputCls + ' w-28 font-mono'} /></td>
+                    <td className="text-center"><input type="checkbox" checked={rule.includeSubfolders} disabled={!canEdit} onChange={e => updateRule(rule.id, { includeSubfolders: e.target.checked })} className="w-4 h-4 accent-teal-600" /></td>
                     <td>
-                      <select value={rule.mode} onChange={e => updateRule(rule.id, { mode: e.target.value })}
+                      <select value={rule.mode} disabled={!canEdit} onChange={e => updateRule(rule.id, { mode: e.target.value })}
                         title={rule.mode === 'KeepNewest' ? 'Xóa mọi file khớp dạng file, chỉ chừa lại 1 file mới nhất trong thư mục (chạy cùng nhóm Xóa toàn bộ)' : undefined}
                         className={`${inputCls} ${rule.mode === 'DeleteAll' ? 'text-rose-700 font-semibold' : rule.mode === 'KeepNewest' ? 'text-amber-700 font-semibold' : ''}`}>
                         <option value="OldestFirst">{MODE_LABELS.OldestFirst}</option>
@@ -224,8 +230,8 @@ export default function DiskCleanup({ channels = [] }) {
                         <option value="KeepNewest">{MODE_LABELS.KeepNewest}</option>
                       </select>
                     </td>
-                    <td><input type="number" min={0} value={rule.keepDays} onChange={e => updateRule(rule.id, { keepDays: e.target.value })} className={inputCls + ' w-16 text-right'} /></td>
-                    <td className="text-center"><input type="checkbox" checked={rule.dryRun} onChange={e => updateRule(rule.id, { dryRun: e.target.checked })} className="w-4 h-4 accent-blue-600" /></td>
+                    <td><input type="number" min={0} value={rule.keepDays} disabled={!canEdit} onChange={e => updateRule(rule.id, { keepDays: e.target.value })} className={inputCls + ' w-16 text-right'} /></td>
+                    <td className="text-center"><input type="checkbox" checked={rule.dryRun} disabled={!canEdit} onChange={e => updateRule(rule.id, { dryRun: e.target.checked })} className="w-4 h-4 accent-blue-600" /></td>
                     <td className="whitespace-nowrap">
                       {s ? (
                         <button onClick={() => setRuleDetail({ rule, stats: s })} className="hover:underline text-left" title="Xem danh sách PC">
@@ -237,7 +243,7 @@ export default function DiskCleanup({ channels = [] }) {
                       ) : <span className="text-slate-400">Chưa có báo cáo</span>}
                     </td>
                     <td>
-                      <button onClick={() => removeRule(rule.id)} className="p-1.5 rounded-lg hover:bg-rose-50 text-rose-600" title="Xóa quy tắc"><Trash2 className="w-3.5 h-3.5" /></button>
+                      {canEdit && <button onClick={() => removeRule(rule.id)} className="p-1.5 rounded-lg hover:bg-rose-50 text-rose-600" title="Xóa quy tắc"><Trash2 className="w-3.5 h-3.5" /></button>}
                     </td>
                   </tr>
                 );
@@ -245,7 +251,7 @@ export default function DiskCleanup({ channels = [] }) {
             </tbody>
           </table>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        {canEdit && <div className="flex flex-wrap items-center gap-3">
           <button onClick={save} disabled={!dirty || saving}
             className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white text-xs font-semibold flex items-center gap-1.5">
             <Save className="w-3.5 h-3.5" /> {saving ? 'Đang lưu…' : 'Lưu cài đặt'}
@@ -257,11 +263,11 @@ export default function DiskCleanup({ channels = [] }) {
               {notice.type === 'ok' ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}{notice.text}
             </span>
           )}
-        </div>
+        </div>}
         <p className="text-[11px] text-slate-500">Quy tắc mới mặc định bật <b>Chạy thử</b>: PC chỉ liệt kê file sẽ xóa. Kiểm tra bằng "Xem trước" ở bảng PC bên dưới, đúng rồi mới bỏ Chạy thử.</p>
       </div>
 
-      <PcTable pcs={pcs} config={saved} dirty={dirty} onReload={loadReports} onCommand={(pc, kind) => setCommand({ pc, kind })} />
+      <PcTable pcs={pcs} config={saved} dirty={dirty} onReload={loadReports} onCommand={canCommand ? (pc, kind) => setCommand({ pc, kind }) : null} />
 
       {command && <CommandModal pc={command.pc} kind={command.kind} rules={saved?.rules || []} onClose={() => { setCommand(null); loadReports(); }} />}
       {ruleDetail && <RuleDetailModal {...ruleDetail} onClose={() => setRuleDetail(null)} />}
@@ -271,12 +277,12 @@ export default function DiskCleanup({ channels = [] }) {
 
 const inputCls = 'bg-slate-50/80 border border-slate-300 rounded-lg px-2 py-1 text-[11px] focus:outline-none focus:border-blue-500';
 
-function NumberField({ label, suffix, value, onChange }) {
+function NumberField({ label, suffix, value, onChange, disabled }) {
   return (
     <label className="block">
       <span className="text-[11px] font-semibold text-slate-600">{label}</span>
       <div className="mt-1 flex items-center gap-2">
-        <input type="number" min={1} value={value} onChange={e => onChange(e.target.value)}
+        <input type="number" min={1} value={value} disabled={disabled} onChange={e => onChange(e.target.value)}
           className="w-24 bg-slate-50/80 border border-slate-300 rounded-xl px-3 py-2 text-sm text-right focus:outline-none focus:border-blue-500" />
         <span className="text-xs text-slate-500">{suffix}</span>
       </div>
@@ -349,6 +355,7 @@ function PcTable({ pcs, config, dirty, onReload, onCommand }) {
                 </td>
                 <td className="max-w-[260px]">{pc.entry?.warning ? <span className="text-rose-700 font-semibold">{pc.entry.warning}</span> : <span className="text-slate-400">-</span>}</td>
                 <td className="whitespace-nowrap text-right">
+                  {onCommand && <>
                   <button disabled={!pc.isOnline || dirty} onClick={() => onCommand(pc, 'preview')}
                     className="px-2 py-1 rounded-lg border border-blue-300 bg-blue-50 text-blue-700 hover:bg-blue-100 disabled:opacity-40 text-[10px] font-semibold inline-flex items-center gap-1">
                     <Eye className="w-3 h-3" /> Xem trước
@@ -357,6 +364,7 @@ function PcTable({ pcs, config, dirty, onReload, onCommand }) {
                     className="ml-1.5 px-2 py-1 rounded-lg border border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100 disabled:opacity-40 text-[10px] font-semibold inline-flex items-center gap-1">
                     <Eraser className="w-3 h-3" /> Dọn ngay
                   </button>
+                  </>}
                 </td>
               </tr>
             ))}

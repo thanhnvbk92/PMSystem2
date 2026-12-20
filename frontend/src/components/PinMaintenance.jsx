@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { AlertTriangle, AlertCircle, RotateCcw, Wrench, Plus, Trash2, Save, Zap } from 'lucide-react';
 import { PinMaintenanceApi } from '../services/api';
+import { useCan } from '../auth/AuthContext';
 
 const STATE_STYLE = {
   overdue: { label: 'Quá hạn', badge: 'bg-rose-100 text-rose-700 border-rose-300' },
@@ -13,6 +14,7 @@ const fmtDays = (d) => (d === null || d === undefined) ? '—' : `${Math.round(d
 const fmtDate = (s) => s ? new Date(s).toLocaleDateString('vi-VN') : '—';
 
 export default function PinMaintenance({ initialTab = 'monitor', lines = [], stations = [], models = [], onRefresh }) {
+  const canReset = useCan('pin-maintenance').edit;
   const [tab, setTab] = useState(initialTab);
   const [lineId, setLineId] = useState('');
   const [stationId, setStationId] = useState('');
@@ -87,11 +89,11 @@ export default function PinMaintenance({ initialTab = 'monitor', lines = [], sta
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <AlertBlock title="⛔ Quá hạn" color="rose" rows={overdue} onReset={doReset} />
-            <AlertBlock title="🟠 Sắp đến hạn (≤10 ngày)" color="amber" rows={warn} onReset={doReset} />
+            <AlertBlock title="⛔ Quá hạn" color="rose" rows={overdue} onReset={canReset ? doReset : null} />
+            <AlertBlock title="🟠 Sắp đến hạn (≤10 ngày)" color="amber" rows={warn} onReset={canReset ? doReset : null} />
           </div>
 
-          <StatusTable rows={status} onReset={doReset} loading={loading} />
+          <StatusTable rows={status} onReset={canReset ? doReset : null} loading={loading} />
         </>
       )}
 
@@ -133,7 +135,7 @@ function AlertBlock({ title, color, rows, onReset }) {
                 <div className="font-semibold text-slate-800">{r.lineName} · {r.stationName} · {r.jigName}</div>
                 <div className="text-xs text-slate-500">{r.pinPartName} · còn {fmt(r.remaining)} · dự báo {fmtDays(r.daysToDue)}</div>
               </div>
-              <button onClick={() => onReset(r)} className="btn-reset"><RotateCcw className="w-3.5 h-3.5" /> Đã thay</button>
+              {onReset && <button onClick={() => onReset(r)} className="btn-reset"><RotateCcw className="w-3.5 h-3.5" /> Đã thay</button>}
             </div>
           ))}
         </div>
@@ -169,7 +171,7 @@ function StatusTable({ rows, onReset, loading }) {
                 <td className="px-3 py-2 text-right tabular-nums">{r.ratePerDay ? Math.round(r.ratePerDay).toLocaleString() : '—'}</td>
                 <td className="px-3 py-2 whitespace-nowrap">{fmtDays(r.daysToDue)}</td>
                 <td className="px-3 py-2"><StateBadge state={r.state} /></td>
-                <td className="px-3 py-2"><button onClick={() => onReset(r)} className="btn-reset"><RotateCcw className="w-3.5 h-3.5" /></button></td>
+                <td className="px-3 py-2">{onReset && <button onClick={() => onReset(r)} className="btn-reset"><RotateCcw className="w-3.5 h-3.5" /></button>}</td>
               </tr>
             ))}
           </tbody>
@@ -237,6 +239,7 @@ function HistoryTab({ lines, stations }) {
 }
 
 function ConfigTab({ stations, models, setMsg, onRefresh }) {
+  const canEdit = useCan('pin-maintenance-config').edit;
   const [parts, setParts] = useState([]);
   const [stationId, setStationId] = useState('');
   const [jigs, setJigs] = useState([]);
@@ -291,8 +294,8 @@ function ConfigTab({ stations, models, setMsg, onRefresh }) {
                 <td className="px-2 py-1 font-mono text-xs">{p.code}</td>
                 <td className="px-2 py-1">{p.name}</td>
                 <td className="px-2 py-1 text-xs">{p.category}</td>
-                <td className="px-2 py-1"><input defaultValue={p.defaultLifetime} className="input w-28" id={`part-${p.id}`} /></td>
-                <td className="px-2 py-1"><button onClick={() => savePart(p, document.getElementById(`part-${p.id}`).value)} className="btn-secondary"><Save className="w-3.5 h-3.5" /></button></td>
+                <td className="px-2 py-1"><input defaultValue={p.defaultLifetime} className="input w-28" id={`part-${p.id}`} readOnly={!canEdit} /></td>
+                <td className="px-2 py-1">{canEdit && <button onClick={() => savePart(p, document.getElementById(`part-${p.id}`).value)} className="btn-secondary"><Save className="w-3.5 h-3.5" /></button>}</td>
               </tr>
             ))}
           </tbody>
@@ -307,22 +310,24 @@ function ConfigTab({ stations, models, setMsg, onRefresh }) {
               {stations.map(s => <option key={s.id} value={s.id}>{s.lineName} · {s.name}</option>)}
             </select>
           </Field>
+          {canEdit && <>
           <button onClick={runSeed} disabled={busy} className="btn-secondary"><Plus className="w-3.5 h-3.5" /> Seed scaffold (BMW Wave)</button>
           <button onClick={runBootstrap} disabled={busy} className="btn-primary"><Zap className="w-3.5 h-3.5" /> Chạy bootstrap ước tính</button>
+          </>}
         </div>
 
         {stationId && (
           <div className="space-y-3">
-            <div className="flex gap-2">
+            {canEdit && <div className="flex gap-2">
               <button onClick={() => addJig('body')} className="btn-secondary"><Plus className="w-3.5 h-3.5" /> Thêm body jig</button>
               <button onClick={() => addJig('insert')} className="btn-secondary"><Plus className="w-3.5 h-3.5" /> Thêm insert jig</button>
-            </div>
+            </div>}
             {jigs.length === 0 && <div className="text-sm text-slate-400">Trạm chưa có jig. Thêm body/insert hoặc dùng Seed scaffold.</div>}
             {jigs.map(j => (
               <div key={j.id} className="rounded-xl border border-slate-200 p-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <div className="font-semibold text-slate-800">{j.name} <span className="text-xs font-normal text-slate-500">({j.scope})</span></div>
-                  <button onClick={() => delJig(j)} className="text-rose-600 hover:text-rose-700"><Trash2 className="w-4 h-4" /></button>
+                  {canEdit && <button onClick={() => delJig(j)} className="text-rose-600 hover:text-rose-700"><Trash2 className="w-4 h-4" /></button>}
                 </div>
 
                 {j.scope === 'insert' && (
@@ -332,7 +337,7 @@ function ConfigTab({ stations, models, setMsg, onRefresh }) {
                       {stationModels.length === 0 && <span className="text-slate-400">Trạm chưa gán model group có model.</span>}
                       {stationModels.map(m => (
                         <label key={m.id} className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded px-2 py-0.5">
-                          <input type="checkbox" checked={j.modelIds.includes(m.id)} onChange={e => toggleModel(j, m.id, e.target.checked)} />
+                          <input type="checkbox" disabled={!canEdit} checked={j.modelIds.includes(m.id)} onChange={e => toggleModel(j, m.id, e.target.checked)} />
                           {m.name}
                         </label>
                       ))}
@@ -348,18 +353,18 @@ function ConfigTab({ stations, models, setMsg, onRefresh }) {
                         <tr key={b.id} className="border-t border-slate-100">
                           <td className="px-2 py-1">{b.pinPartName}</td>
                           <td className="px-2 py-1 text-xs text-slate-500">life-time:</td>
-                          <td className="px-2 py-1"><input defaultValue={b.lifetimeOverride ?? ''} placeholder={b.effectiveLifetime} onBlur={e => setBomLifetime(b, e.target.value)} className="input w-28" /></td>
-                          <td className="px-2 py-1"><button onClick={() => delBom(b)} className="text-rose-600"><Trash2 className="w-3.5 h-3.5" /></button></td>
+                          <td className="px-2 py-1"><input defaultValue={b.lifetimeOverride ?? ''} placeholder={b.effectiveLifetime} readOnly={!canEdit} onBlur={e => { if (canEdit) setBomLifetime(b, e.target.value); }} className="input w-28" /></td>
+                          <td className="px-2 py-1">{canEdit && <button onClick={() => delBom(b)} className="text-rose-600"><Trash2 className="w-3.5 h-3.5" /></button>}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
-                  <div className="mt-1 flex items-center gap-2">
+                  {canEdit && <div className="mt-1 flex items-center gap-2">
                     <select className="input" id={`addbom-${j.id}`}>
                       {parts.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
                     <button onClick={() => addBom(j, document.getElementById(`addbom-${j.id}`).value)} className="btn-secondary"><Plus className="w-3.5 h-3.5" /> Thêm part</button>
-                  </div>
+                  </div>}
                 </div>
               </div>
             ))}

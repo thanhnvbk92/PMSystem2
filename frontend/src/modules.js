@@ -1,6 +1,7 @@
 import {
   Activity, BarChart3, Search, Gauge, ClipboardCheck, ShieldAlert, Terminal, Database,
-  Layers, Cpu, Radio, Box, Tag, FileText, Sliders, HardDrive, Building2, Monitor, List, Wrench
+  Layers, Cpu, Radio, Box, Tag, FileText, Sliders, HardDrive, Building2, Monitor, List, Wrench,
+  ShieldCheck, Users, UsersRound, ScrollText
 } from 'lucide-react';
 
 // Modules shown as tiles on the home page. Each module has its own sidebar with its pages.
@@ -101,6 +102,26 @@ export const MODULES = [
         label: 'Bảo trì',
         items: [
           { id: 'pin-maintenance-config', label: 'Cấu Hình Pin / BOM', icon: Wrench, color: 'text-amber-700', activeBg: 'from-amber-600 to-orange-600' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'admin',
+    title: 'Quản Trị',
+    description: 'Duyệt đăng ký, quản lý tài khoản, nhóm quyền và nhật ký thao tác.',
+    icon: ShieldCheck,
+    gradient: 'from-slate-700 to-slate-900',
+    color: 'text-slate-700',
+    // Không phải quyền trang: cả module cần quyền đặc biệt accounts.manage (mức Sửa).
+    requires: 'accounts.manage',
+    groups: [
+      {
+        label: 'Tài khoản',
+        items: [
+          { id: 'admin/users', label: 'Người Dùng', icon: Users, color: 'text-slate-700', activeBg: 'from-slate-700 to-slate-900' },
+          { id: 'admin/groups', label: 'Nhóm Quyền', icon: UsersRound, color: 'text-slate-700', activeBg: 'from-slate-700 to-slate-900' },
+          { id: 'admin/audit', label: 'Nhật Ký', icon: ScrollText, color: 'text-slate-700', activeBg: 'from-slate-700 to-slate-900' },
         ],
       },
     ],

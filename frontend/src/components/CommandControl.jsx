@@ -36,6 +36,8 @@ import {
 } from 'lucide-react';
 import { CommandApi } from '../services/api';
 import { onCommandStatus, onMachineStatusChanged, onMachineAlert } from '../services/signalr';
+import { useAuth } from '../auth/AuthContext';
+import { hasSpecial } from '../auth/permissions';
 
 // The console keeps the latest entries only (the page stays open for days).
 const MAX_HISTORY = 200;
@@ -44,6 +46,9 @@ const MASTER_REFRESH_MS = 30000;
 const macKeyOf = (mac) => (mac || '').replace(/[^0-9a-z]/gi, '').toUpperCase();
 
 export default function CommandControl({ lines = [], stations = [], channels = [], onRefreshMasterData }) {
+  const { me } = useAuth();
+  // Phát lệnh cần quyền đặc biệt machine.control; không có thì chỉ xem trạng thái máy.
+  const canControl = hasSpecial(me, 'machine.control');
   // Targeting Scope State: 'all' | 'line' | 'station' | 'channel'
   const [targetMode, setTargetMode] = useState('all');
   const [selectedLineId, setSelectedLineId] = useState('');
@@ -1641,6 +1646,11 @@ export default function CommandControl({ lines = [], stations = [], channels = [
 
               {/* Execute Action Button */}
               <div className="pt-2">
+                {!canControl ? (
+                  <div className="w-full py-3 px-4 rounded-xl bg-slate-100 border border-slate-200 text-sm text-slate-600 text-center">
+                    Bạn chỉ có quyền xem. Cần quyền “Điều khiển máy” để phát lệnh.
+                  </div>
+                ) : (
                 <button
                   onClick={handleExecuteCommand}
                   disabled={isSending || targetedChannels.length === 0}
@@ -1658,6 +1668,7 @@ export default function CommandControl({ lines = [], stations = [], channels = [
                     </>
                   )}
                 </button>
+                )}
               </div>
             </div>
           </div>

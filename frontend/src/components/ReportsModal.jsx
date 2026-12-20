@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FileText, X, Download, ExternalLink, RefreshCw, Presentation, Play, Loader2, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { ReportsApi } from '../services/api';
+import { useAuth } from '../auth/AuthContext';
+import { canEdit } from '../auth/permissions';
 
 const formatSize = (bytes) => {
   if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -18,6 +20,9 @@ const currentMonth = () => {
 
 export default function ReportsModal({ open, onClose }) {
   const [reports, setReports] = useState([]);
+  const { me } = useAuth();
+  // Backend: POST /reports/generate cần Sửa ở dashboard, analytics hoặc improvements.
+  const canGenerate = ['dashboard', 'analytics', 'improvements'].some(p => canEdit(me, p));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [month, setMonth] = useState(currentMonth);
@@ -107,7 +112,7 @@ export default function ReportsModal({ open, onClose }) {
         </div>
 
         <div className="border-b border-slate-100 px-5 py-3">
-          <div className="flex flex-wrap items-center gap-2">
+          {canGenerate && <div className="flex flex-wrap items-center gap-2">
             <label htmlFor="report-month" className="text-xs font-semibold text-slate-600">Tháng</label>
             <input id="report-month" type="month" value={month} max={currentMonth()} onChange={(e) => setMonth(e.target.value)}
                    disabled={running} className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-800" />
@@ -116,7 +121,7 @@ export default function ReportsModal({ open, onClose }) {
               {running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
               {running ? 'Đang tạo…' : 'Xuất báo cáo'}
             </button>
-          </div>
+          </div>}
           {jobError && <div className="mt-2 text-xs text-rose-700">{jobError}</div>}
           {job && job.status !== 'idle' && (
             <div className={`mt-2 flex items-start gap-1.5 text-xs ${job.status === 'failed' ? 'text-rose-700' : job.status === 'succeeded' ? 'text-emerald-700' : 'text-slate-600'}`}>

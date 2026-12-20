@@ -47,3 +47,12 @@ test('unknown_page_denied', () => {
   assert.equal(canView(null, 'cpk'), false);
   assert.equal(canEdit(undefined, 'cpk'), false);
 });
+
+test('admin_module_requires_accounts_manage', () => {
+  const adminIds = ['admin/users', 'admin/groups', 'admin/audit'];
+  const without = ids(visibleModules(MODULES, me({ cpk: 'edit', 'accounts.manage': 'view' })));
+  assert.ok(adminIds.every(id => !without.includes(id)), 'no accounts.manage edit -> no admin pages');
+  const withIt = visibleModules(MODULES, me({ 'accounts.manage': 'edit' }));
+  assert.deepEqual(withIt.map(m => m.id), ['admin']);
+  assert.deepEqual(ids(withIt), adminIds);
+});

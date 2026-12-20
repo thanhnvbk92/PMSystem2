@@ -4,6 +4,8 @@ import {
 } from 'lucide-react';
 import { MachinesApi, CommandApi } from '../services/api';
 import { onMachineStatusChanged } from '../services/signalr';
+import { useAuth } from '../auth/AuthContext';
+import { hasSpecial } from '../auth/permissions';
 
 // ---------------------------------------------------------------- helpers
 
@@ -325,13 +327,13 @@ function PcDetail({ pc, standardVersion, now, serverSkewMs, onClose, onDelete, o
             </React.Fragment>
           ))}
         </dl>
-        {!pc.neverConnected && (
+        {!pc.neverConnected && onAssign && (
           <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-200">
             <button onClick={() => onAssign(pc)} className="px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-300 text-xs font-semibold flex items-center gap-1.5"
               title="Gắn PC này vào channel (thay PC, chuyển PC sang line khác)">
               <Link2 className="w-4 h-4" /> Gắn vào channel…
             </button>
-            {!pc.isOnline && (
+            {!pc.isOnline && onDelete && (
               <button onClick={() => onDelete(pc)} className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 text-xs font-semibold flex items-center gap-1.5">
                 <Trash2 className="w-4 h-4" /> Xóa PC khỏi danh sách (PC không dùng nữa)
               </button>
@@ -490,6 +492,9 @@ export default function PcMonitor({ view = 'overview', channels = [], stations =
   const [selected, setSelected] = useState(null);
   const [assigning, setAssigning] = useState(null);
   const [notice, setNotice] = useState(null);
+  const { me } = useAuth();
+  // Gửi lệnh, gán channel, xóa PC đều cần quyền đặc biệt machine.control (backend kiểm tra lại).
+  const canControl = hasSpecial(me, 'machine.control');
   const assignDone = (text) => {
     setAssigning(null); setSelected(null); setNotice(text);
     onMasterDataChanged?.();
@@ -517,8 +522,8 @@ export default function PcMonitor({ view = 'overview', channels = [], stations =
       )}
       {view === 'overview'
         ? <Overview rows={rows} standardVersion={standardVersion} offlineAfterSeconds={offlineAfterSeconds} loading={loading} now={now} onSelect={setSelected} />
-        : <PcList rows={rows} standardVersion={standardVersion} loading={loading} now={now} serverSkewMs={serverSkewMs} onSelect={setSelected} onReload={reload} onAssign={setAssigning} />}
-      {selected && <PcDetail pc={selected} standardVersion={standardVersion} now={now} serverSkewMs={serverSkewMs} onClose={() => setSelected(null)} onDelete={handleDelete} onAssign={setAssigning} />}
+        : <PcList rows={rows} standardVersion={standardVersion} loading={loading} now={now} serverSkewMs={serverSkewMs} onSelect={setSelected} onReload={reload} onAssign={canControl ? setAssigning : null} canControl={canControl} />}
+      {selected && <PcDetail pc={selected} standardVersion={standardVersion} now={now} serverSkewMs={serverSkewMs} onClose={() => setSelected(null)} onDelete={canControl ? handleDelete : null} onAssign={canControl ? setAssigning : null} />}
       {assigning && <AssignChannelDialog pc={assigning} channels={channels} stations={stations} lines={lines} onClose={() => setAssigning(null)} onDone={assignDone} />}
     </div>
   );
@@ -712,7 +717,7 @@ function pcColumns({ standardVersion, now, serverSkewMs, commands, onAssign }) {
     { key: 'station', label: 'Trạm', sort: r => r.stationName, filter: { type: 'pick', get: r => r.stationName },
       cell: r => <td className="whitespace-nowrap">{r.stationName || '-'}</td> },
     { key: 'channel', label: 'Channel', sort: r => r.channelName, filter: { type: 'text', get: r => r.channelName },
-      cell: r => (isAutoChannel(r)
+      cell: r => (isAutoChannel(r) && onAssign
         ? (
           <td className="whitespace-nowrap">
             <button type="button" onClick={(e) => { e.stopPropagation(); onAssign(r); }}
@@ -740,7 +745,7 @@ function pcColumns({ standardVersion, now, serverSkewMs, commands, onAssign }) {
       cell: r => (
         <td className="whitespace-nowrap">
           <VersionBadge version={r.appVersion} standard={standardVersion} />
-          {canUpdate(r, standardVersion) && <CommandButton pc={r} kind="update" commands={commands} />}
+          {commands && canUpdate(r, standardVersion) && <CommandButton pc={r} kind="update" commands={commands} />}
         </td>) },
     { key: 'clock', label: 'Giờ PC', sort: r => (r.clockOffsetSeconds == null ? null : Math.abs(r.clockOffsetSeconds)),
       filter: { type: 'choice', options: [['off', `Lệch > ${CLOCK_DRIFT_LIMIT_SECONDS}s`], ['ok', 'Đúng giờ'], ['none', 'Chưa có']],
@@ -748,7 +753,7 @@ function pcColumns({ standardVersion, now, serverSkewMs, commands, onAssign }) {
       cell: r => (
         <td className="whitespace-nowrap">
           <PcClock pc={r} now={now} serverSkewMs={serverSkewMs} />
-          {canSyncTime(r) && <CommandButton pc={r} kind="sync" commands={commands} />}
+          {commands && canSyncTime(r) && <CommandButton pc={r} kind="sync" commands={commands} />}
         </td>) },
     { key: 'logType', label: 'Log type', sort: r => r.logType, filter: { type: 'pick', get: r => r.logType },
       cell: r => <td className="max-w-[80px] truncate" title={r.logType || ''}>{r.logType || '-'}</td> },
@@ -781,12 +786,12 @@ function pcColumns({ standardVersion, now, serverSkewMs, commands, onAssign }) {
   ];
 }
 
-function PcList({ rows, standardVersion, loading, now, serverSkewMs, onSelect, onReload, onAssign }) {
+function PcList({ rows, standardVersion, loading, now, serverSkewMs, onSelect, onReload, onAssign, canControl }) {
   const commands = useMachineCommands();
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState({});
   const [sort, setSort] = useState({ key: 'line', dir: 'asc' });
-  const columns = pcColumns({ standardVersion, now, serverSkewMs, commands, onAssign });
+  const columns = pcColumns({ standardVersion, now, serverSkewMs, commands: canControl ? commands : null, onAssign });
 
   // Distinct values for the "pick" filters.
   const picks = useMemo(() => Object.fromEntries(columns.filter(c => c.filter.type === 'pick').map(c => [c.key,
@@ -845,10 +850,12 @@ function PcList({ rows, standardVersion, loading, now, serverSkewMs, onSelect, o
           <RefreshCw className="w-3.5 h-3.5 text-blue-700" /> Tải lại
         </button>
         <span className="text-xs text-slate-600 font-mono">Hiển thị {sorted.length} / {rows.length}</span>
+        {canControl && <>
         <BulkButton rows={sorted.filter(r => canUpdate(r, standardVersion))} kind="update" commands={commands}
           label="Update PC version cũ" confirmText={(n) => `Gửi lệnh update Backup_Log2 tới ${n} PC đang online có version thấp hơn ${standardVersion}?`} />
         <BulkButton rows={sorted.filter(canSyncTime)} kind="sync" commands={commands}
           label="Sync giờ PC lệch" confirmText={(n) => `Gửi lệnh sync giờ tới ${n} PC đang online lệch giờ quá ${CLOCK_DRIFT_LIMIT_SECONDS} giây?`} />
+        </>}
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-slate-200">

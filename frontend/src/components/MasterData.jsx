@@ -4,6 +4,7 @@ import {
   AlertTriangle, GitMerge, Box, Tag, Sliders, HardDrive, ArrowUpDown, ArrowUp, ArrowDown, FileText, Download
 } from 'lucide-react';
 import { MasterDataApi } from '../services/api';
+import { useCan } from '../auth/AuthContext';
 
 const csvCell = (value) => {
   if (value === null || value === undefined) return '""';
@@ -248,6 +249,9 @@ export default function MasterData({
 }) {
   const [innerSubTab, setInnerSubTab] = useState('lines');
   const activeSubTab = subTab ?? innerSubTab;
+  // Mỗi tab master là một trang quyền riêng (master/lines, master/models, ...).
+  const canEdit = useCan(`master/${activeSubTab}`).edit;
+  const canViewJobMap = useCan('master/job-model-mapping').view;
   const setActiveSubTab = onSubTabChange ?? setInnerSubTab;
 
   // Synced local state for instant optimistic UI feedback
@@ -293,6 +297,7 @@ export default function MasterData({
   const [bulkJobMappingModelId, setBulkJobMappingModelId] = useState('');
   const [bulkJobMappingMessage, setBulkJobMappingMessage] = useState(null);
   const loadJobMappings = useCallback(async () => {
+    if (!canViewJobMap) return;
     setJobMappingsLoading(true);
     try {
       const data = await MasterDataApi.getJobFileModelMappings({ page: jobMappingPageNumber, pageSize: 50, search: jobMappingSearch || undefined, status: jobMappingStatus });
@@ -301,7 +306,7 @@ export default function MasterData({
     } finally {
       setJobMappingsLoading(false);
     }
-  }, [jobMappingPageNumber, jobMappingSearch, jobMappingStatus]);
+  }, [canViewJobMap, jobMappingPageNumber, jobMappingSearch, jobMappingStatus]);
   useEffect(() => {
     const timer = setTimeout(loadJobMappings, 250);
     return () => clearTimeout(timer);
@@ -517,7 +522,7 @@ export default function MasterData({
       {/* 1. LINES */}
       {activeSubTab === 'lines' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="glass-panel p-6 border border-slate-200 space-y-4">
+          <div className={`glass-panel p-6 border border-slate-200 space-y-4 ${canEdit ? '' : 'hidden'}`}>
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2 font-display">
               <Plus className="w-4 h-4 text-blue-700" /> Thêm Line Sản Xuất
             </h3>
@@ -535,7 +540,7 @@ export default function MasterData({
               </button>
             </form>
           </div>
-          <div className="lg:col-span-2 glass-panel p-6 border border-slate-200 space-y-4">
+          <div className={`${canEdit ? 'lg:col-span-2' : 'lg:col-span-3'} glass-panel p-6 border border-slate-200 space-y-4`}>
             <TableToolbar tableState={linesTable} totalCount={localLines.length} title="Production Line" />
             <div className="overflow-x-auto rounded-xl border border-slate-200">
               <table className="w-full text-left text-xs">
@@ -573,7 +578,7 @@ export default function MasterData({
                         <td className="p-3.5 font-bold text-slate-900 font-sans">{l.name}</td>
                         <td className="p-3.5 text-slate-600 font-sans">{l.remark || '—'}</td>
                         <td className="p-3.5 text-right font-sans">
-                          <div className="flex items-center justify-end gap-2">
+                          <div className={`flex items-center justify-end gap-2 ${canEdit ? '' : 'hidden'}`}>
                             <button onClick={() => setEditModal({ entityType: 'line', item: { ...l } })} className="p-1.5 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-700 transition-colors"><Pencil className="w-3.5 h-3.5" /></button>
                             <button onClick={() => handleDeleteLine(l.id, l.name)} className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
                           </div>
@@ -591,7 +596,7 @@ export default function MasterData({
       {/* 2. STATIONS */}
       {activeSubTab === 'stations' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="glass-panel p-6 border border-slate-200 space-y-4">
+          <div className={`glass-panel p-6 border border-slate-200 space-y-4 ${canEdit ? '' : 'hidden'}`}>
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2 font-display">
               <Plus className="w-4 h-4 text-blue-700" /> Thêm Trạm Kiểm Tra (Station)
             </h3>
@@ -630,7 +635,7 @@ export default function MasterData({
               </button>
             </form>
           </div>
-          <div className="lg:col-span-2 glass-panel p-6 border border-slate-200 space-y-4">
+          <div className={`${canEdit ? 'lg:col-span-2' : 'lg:col-span-3'} glass-panel p-6 border border-slate-200 space-y-4`}>
             <TableToolbar tableState={stationsTable} totalCount={localStations.length} title="Station" />
             <div className="overflow-x-auto rounded-xl border border-slate-200">
               <table className="w-full text-left text-xs">
@@ -687,7 +692,7 @@ export default function MasterData({
                         <td className="p-3.5 text-slate-700 font-sans">{s.modelGroupName || '—'}</td>
                         <td className="p-3.5 text-slate-700 font-sans">{s.stationTypeName || '—'}</td>
                         <td className="p-3.5 text-right font-sans">
-                          <div className="flex items-center justify-end gap-2">
+                          <div className={`flex items-center justify-end gap-2 ${canEdit ? '' : 'hidden'}`}>
                             <button onClick={() => setEditModal({ entityType: 'station', item: { ...s } })} className="p-1.5 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-700 transition-colors"><Pencil className="w-3.5 h-3.5" /></button>
                             <button onClick={() => handleDeleteStation(s.id, s.name)} className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
                           </div>
@@ -734,7 +739,7 @@ export default function MasterData({
                                 {' | '}MAC: {ch.macAddress ? <strong className="text-amber-700 font-mono font-bold bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20">{ch.macAddress}</strong> : <span className="text-slate-500 italic">Chưa đăng ký MAC</span>}
                               </div>
                             </div>
-                            <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                            {canEdit && <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
                               {targetCandidates.map(targetCh => (
                                 <button
                                   key={targetCh.id}
@@ -751,7 +756,7 @@ export default function MasterData({
                               >
                                 <Pencil className="w-3 h-3" /> Sửa IP
                               </button>
-                            </div>
+                            </div>}
                           </div>
                         );
                       })}
@@ -763,7 +768,7 @@ export default function MasterData({
           )}
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="glass-panel p-6 border border-slate-200 space-y-4">
+            <div className={`glass-panel p-6 border border-slate-200 space-y-4 ${canEdit ? '' : 'hidden'}`}>
               <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2 font-display">
                 <Plus className="w-4 h-4 text-blue-700" /> Thêm Channel
               </h3>
@@ -811,7 +816,7 @@ export default function MasterData({
                 </button>
               </form>
             </div>
-          <div className="lg:col-span-2 glass-panel p-6 border border-slate-200 space-y-4">
+          <div className={`${canEdit ? 'lg:col-span-2' : 'lg:col-span-3'} glass-panel p-6 border border-slate-200 space-y-4`}>
             <TableToolbar tableState={channelsTable} totalCount={localChannels.length} title="Channel" />
             <div className="overflow-x-auto rounded-xl border border-slate-200">
               <table className="w-full text-left text-xs">
@@ -873,7 +878,7 @@ export default function MasterData({
                           <div className="text-[10px] text-slate-600">{c.macAddress || '—'}</div>
                         </td>
                         <td className="p-3.5 text-right font-sans">
-                          <div className="flex items-center justify-end gap-2">
+                          <div className={`flex items-center justify-end gap-2 ${canEdit ? '' : 'hidden'}`}>
                             <button onClick={() => setEditModal({ entityType: 'channel', item: { ...c } })} className="p-1.5 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-700 transition-colors"><Pencil className="w-3.5 h-3.5" /></button>
                             <button onClick={() => handleDeleteChannel(c.id, c.name)} className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
                           </div>
@@ -892,7 +897,7 @@ export default function MasterData({
       {/* 4. MODEL GROUPS */}
       {activeSubTab === 'model-groups' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="glass-panel p-6 border border-slate-200 space-y-4">
+          <div className={`glass-panel p-6 border border-slate-200 space-y-4 ${canEdit ? '' : 'hidden'}`}>
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2 font-display">
               <Plus className="w-4 h-4 text-blue-700" /> Thêm Model Group
             </h3>
@@ -917,7 +922,7 @@ export default function MasterData({
               </button>
             </form>
           </div>
-          <div className="lg:col-span-2 glass-panel p-6 border border-slate-200 space-y-4">
+          <div className={`${canEdit ? 'lg:col-span-2' : 'lg:col-span-3'} glass-panel p-6 border border-slate-200 space-y-4`}>
             <TableToolbar tableState={modelGroupsTable} totalCount={localModelGroups.length} title="Model Group" />
             <div className="overflow-x-auto rounded-xl border border-slate-200">
               <table className="w-full text-left text-xs">
@@ -963,7 +968,7 @@ export default function MasterData({
                         <td className="p-3.5 text-slate-700 font-sans">{mg.buyerName || '—'}</td>
                         <td className="p-3.5 text-slate-600 font-sans">{mg.remark || '—'}</td>
                         <td className="p-3.5 text-right font-sans">
-                          <div className="flex items-center justify-end gap-2">
+                          <div className={`flex items-center justify-end gap-2 ${canEdit ? '' : 'hidden'}`}>
                             <button onClick={() => setEditModal({ entityType: 'model-group', item: { ...mg } })} className="p-1.5 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-700 transition-colors"><Pencil className="w-3.5 h-3.5" /></button>
                             <button onClick={() => handleDeleteModelGroup(mg.id, mg.name)} className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
                           </div>
@@ -981,7 +986,7 @@ export default function MasterData({
       {/* 5. MODELS */}
       {activeSubTab === 'models' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="glass-panel p-6 border border-slate-200 space-y-4">
+          <div className={`glass-panel p-6 border border-slate-200 space-y-4 ${canEdit ? '' : 'hidden'}`}>
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2 font-display">
               <Plus className="w-4 h-4 text-blue-700" /> Thêm Model (Sản phẩm)
             </h3>
@@ -1006,7 +1011,7 @@ export default function MasterData({
               </button>
             </form>
           </div>
-          <div className="lg:col-span-2 glass-panel p-6 border border-slate-200 space-y-4">
+          <div className={`${canEdit ? 'lg:col-span-2' : 'lg:col-span-3'} glass-panel p-6 border border-slate-200 space-y-4`}>
             <TableToolbar tableState={modelsTable} totalCount={localModels.length} title="Model" />
             <div className="overflow-x-auto rounded-xl border border-slate-200">
               <table className="w-full text-left text-xs">
@@ -1052,7 +1057,7 @@ export default function MasterData({
                         <td className="p-3.5 text-slate-700 font-sans">{m.modelGroupName || '—'}</td>
                         <td className="p-3.5 text-slate-600 font-sans">{m.remark || '—'}</td>
                         <td className="p-3.5 text-right font-sans">
-                          <div className="flex items-center justify-end gap-2">
+                          <div className={`flex items-center justify-end gap-2 ${canEdit ? '' : 'hidden'}`}>
                             <button onClick={() => setEditModal({ entityType: 'model', item: { ...m } })} className="p-1.5 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-700 transition-colors"><Pencil className="w-3.5 h-3.5" /></button>
                             <button onClick={() => handleDeleteModel(m.id, m.name)} className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
                           </div>
@@ -1069,7 +1074,7 @@ export default function MasterData({
 
       {activeSubTab === 'job-model-mapping' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="glass-panel p-6 border border-slate-200 space-y-4">
+          <div className={`glass-panel p-6 border border-slate-200 space-y-4 ${canEdit ? '' : 'hidden'}`}>
             <div className={`rounded-xl border px-4 py-3 ${unmappedJobFileCount > 0 ? 'border-amber-500/30 bg-amber-500/10' : 'border-emerald-500/30 bg-emerald-500/10'}`}>
               <div className="text-[11px] uppercase tracking-wider text-slate-600">Job File chưa mapping Model</div>
               <div className={`mt-1 text-2xl font-bold ${unmappedJobFileCount > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>{unmappedJobFileCount}</div>
@@ -1083,7 +1088,7 @@ export default function MasterData({
               <p className="text-[11px] text-slate-500">Nếu Job File đã tồn tại, Model và Remark sẽ được cập nhật.</p>
             </form>
           </div>
-          <div className="lg:col-span-2 glass-panel p-6 border border-slate-200 space-y-4">
+          <div className={`${canEdit ? 'lg:col-span-2' : 'lg:col-span-3'} glass-panel p-6 border border-slate-200 space-y-4`}>
             <div className="flex flex-wrap gap-3 rounded-xl border border-slate-200 bg-slate-100/60 p-3">
               <div className="relative min-w-[220px] flex-1">
                 <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-600" />
@@ -1098,14 +1103,14 @@ export default function MasterData({
                 {jobMappingsExporting ? 'Đang export...' : 'Export CSV'}
               </button>
             </div>
-            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-blue-500/20 bg-blue-500/5 p-3">
+            <div className={`flex flex-wrap items-center gap-3 rounded-xl border border-blue-500/20 bg-blue-500/5 p-3 ${canEdit ? '' : 'hidden'}`}>
               <span className="text-xs font-semibold text-blue-700">Đã chọn: {selectedJobMappingIds.length}</span>
               <select value={bulkJobMappingModelId} onChange={e => { setBulkJobMappingModelId(e.target.value); setBulkJobMappingMessage(null); }} className="min-w-[220px] flex-1 rounded-xl border border-slate-300 bg-slate-50/80 px-3 py-2 text-xs text-slate-900"><option value="">-- Chọn Model để gán hàng loạt --</option>{localModels.map(m => <option key={m.id} value={m.id}>{m.name}{m.modelGroupName ? ` (${m.modelGroupName})` : ''}</option>)}</select>
               <button type="button" disabled={loading || bulkJobMappingModelId === '' || selectedJobMappingIds.length === 0} onClick={handleBulkSaveJobMappings} className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-40">{loading ? 'Đang gán...' : 'Gán Model'}</button>
               {selectedJobMappingIds.length > 0 && <button type="button" onClick={() => { setSelectedJobMappingIds([]); setBulkJobMappingMessage(null); }} className="text-xs text-slate-600 hover:text-slate-900">Bỏ chọn</button>}
               {bulkJobMappingMessage && <p className={`w-full text-xs ${bulkJobMappingMessage.type === 'success' ? 'text-emerald-700' : 'text-rose-700'}`}>{bulkJobMappingMessage.text}</p>}
             </div>
-            <div className="overflow-x-auto rounded-xl border border-slate-200"><table className="w-full text-left text-xs"><thead className="bg-slate-50/90 text-slate-600 uppercase"><tr><th className="w-10 p-3.5"><input type="checkbox" checked={allCurrentJobFilesSelected} onChange={toggleCurrentJobMappingPage} title="Chọn tất cả trang hiện tại"/></th><th className="p-3.5">Job File</th><th className="p-3.5">Model</th><th className="p-3.5">Remark</th><th className="p-3.5 text-right">Thao tác</th></tr></thead><tbody className="divide-y divide-slate-200">{jobMappingsLoading ? <tr><td colSpan={5} className="p-8 text-center text-slate-500">Đang tải...</td></tr> : jobMappingPage.items.length === 0 ? <tr><td colSpan={5} className="p-8 text-center text-slate-500">Không tìm thấy Job File.</td></tr> : jobMappingPage.items.map(x => <tr key={x.id} className={`hover:bg-slate-200/50 ${selectedJobMappingIds.includes(x.id) ? 'bg-blue-500/10' : ''}`}><td className="p-3.5"><input type="checkbox" checked={selectedJobMappingIds.includes(x.id)} onChange={() => toggleJobMappingSelection(x.id)}/></td><td className="p-3.5 break-all font-mono text-amber-700">{x.jobFile}</td><td className="p-3.5 font-semibold text-slate-900">{x.modelName || <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-700">Chưa mapping</span>}</td><td className="p-3.5 text-slate-600">{x.remark || '—'}</td><td className="p-3.5 text-right"><div className="flex justify-end gap-2"><button onClick={() => setJobMappingForm({ jobFile: x.jobFile, modelId: x.modelId ? String(x.modelId) : '', remark: x.remark || '' })} className="rounded-lg bg-blue-500/10 px-2.5 py-1.5 text-blue-700">{x.modelId ? 'Sửa' : 'Gán Model'}</button>{x.modelId && <button title="Bỏ mapping" onClick={() => handleDeleteJobMapping(x.id, x.jobFile)} className="p-1.5 rounded-lg bg-rose-500/10 text-rose-700"><Trash2 className="w-3.5 h-3.5"/></button>}</div></td></tr>)}</tbody></table></div>
+            <div className="overflow-x-auto rounded-xl border border-slate-200"><table className="w-full text-left text-xs"><thead className="bg-slate-50/90 text-slate-600 uppercase"><tr><th className="w-10 p-3.5"><input type="checkbox" checked={allCurrentJobFilesSelected} onChange={toggleCurrentJobMappingPage} title="Chọn tất cả trang hiện tại"/></th><th className="p-3.5">Job File</th><th className="p-3.5">Model</th><th className="p-3.5">Remark</th><th className="p-3.5 text-right">Thao tác</th></tr></thead><tbody className="divide-y divide-slate-200">{jobMappingsLoading ? <tr><td colSpan={5} className="p-8 text-center text-slate-500">Đang tải...</td></tr> : jobMappingPage.items.length === 0 ? <tr><td colSpan={5} className="p-8 text-center text-slate-500">Không tìm thấy Job File.</td></tr> : jobMappingPage.items.map(x => <tr key={x.id} className={`hover:bg-slate-200/50 ${selectedJobMappingIds.includes(x.id) ? 'bg-blue-500/10' : ''}`}><td className="p-3.5"><input type="checkbox" checked={selectedJobMappingIds.includes(x.id)} onChange={() => toggleJobMappingSelection(x.id)}/></td><td className="p-3.5 break-all font-mono text-amber-700">{x.jobFile}</td><td className="p-3.5 font-semibold text-slate-900">{x.modelName || <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-700">Chưa mapping</span>}</td><td className="p-3.5 text-slate-600">{x.remark || '—'}</td><td className="p-3.5 text-right"><div className={`flex justify-end gap-2 ${canEdit ? '' : 'hidden'}`}><button onClick={() => setJobMappingForm({ jobFile: x.jobFile, modelId: x.modelId ? String(x.modelId) : '', remark: x.remark || '' })} className="rounded-lg bg-blue-500/10 px-2.5 py-1.5 text-blue-700">{x.modelId ? 'Sửa' : 'Gán Model'}</button>{x.modelId && <button title="Bỏ mapping" onClick={() => handleDeleteJobMapping(x.id, x.jobFile)} className="p-1.5 rounded-lg bg-rose-500/10 text-rose-700"><Trash2 className="w-3.5 h-3.5"/></button>}</div></td></tr>)}</tbody></table></div>
             <div className="flex items-center justify-between text-xs text-slate-600">
               <button disabled={jobMappingPage.page <= 1 || jobMappingsLoading} onClick={() => setJobMappingPageNumber(p => Math.max(1, p - 1))} className="rounded-lg border border-slate-300 px-3 py-1.5 disabled:opacity-40">Trang trước</button>
               <span>Trang <strong className="text-slate-900">{jobMappingPage.page}</strong> / {jobMappingPage.totalPages}</span>
@@ -1118,7 +1123,7 @@ export default function MasterData({
       {/* 6. STATION TYPES */}
       {activeSubTab === 'station-types' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="glass-panel p-6 border border-slate-200 space-y-4">
+          <div className={`glass-panel p-6 border border-slate-200 space-y-4 ${canEdit ? '' : 'hidden'}`}>
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2 font-display">
               <Plus className="w-4 h-4 text-blue-700" /> Thêm Loại Trạm (Station Type)
             </h3>
@@ -1136,7 +1141,7 @@ export default function MasterData({
               </button>
             </form>
           </div>
-          <div className="lg:col-span-2 glass-panel p-6 border border-slate-200 space-y-4">
+          <div className={`${canEdit ? 'lg:col-span-2' : 'lg:col-span-3'} glass-panel p-6 border border-slate-200 space-y-4`}>
             <TableToolbar tableState={stationTypesTable} totalCount={localStationTypes.length} title="Station Type" />
             <div className="overflow-x-auto rounded-xl border border-slate-200">
               <table className="w-full text-left text-xs">
@@ -1174,7 +1179,7 @@ export default function MasterData({
                         <td className="p-3.5 font-bold text-slate-900 font-sans">{st.name}</td>
                         <td className="p-3.5 text-slate-600 font-sans">{st.remark || '—'}</td>
                         <td className="p-3.5 text-right font-sans">
-                          <div className="flex items-center justify-end gap-2">
+                          <div className={`flex items-center justify-end gap-2 ${canEdit ? '' : 'hidden'}`}>
                             <button onClick={() => setEditModal({ entityType: 'station-type', item: { ...st } })} className="p-1.5 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-700 transition-colors"><Pencil className="w-3.5 h-3.5" /></button>
                             <button onClick={() => handleDeleteStationType(st.id, st.name)} className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
                           </div>
@@ -1192,7 +1197,7 @@ export default function MasterData({
       {/* 7. DEVICE TYPES */}
       {activeSubTab === 'device-types' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="glass-panel p-6 border border-slate-200 space-y-4">
+          <div className={`glass-panel p-6 border border-slate-200 space-y-4 ${canEdit ? '' : 'hidden'}`}>
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2 font-display">
               <Plus className="w-4 h-4 text-blue-700" /> Thêm Loại Thiết Bị (Device Type)
             </h3>
@@ -1210,7 +1215,7 @@ export default function MasterData({
               </button>
             </form>
           </div>
-          <div className="lg:col-span-2 glass-panel p-6 border border-slate-200 space-y-4">
+          <div className={`${canEdit ? 'lg:col-span-2' : 'lg:col-span-3'} glass-panel p-6 border border-slate-200 space-y-4`}>
             <TableToolbar tableState={deviceTypesTable} totalCount={localDeviceTypes.length} title="Device Type" />
             <div className="overflow-x-auto rounded-xl border border-slate-200">
               <table className="w-full text-left text-xs">
@@ -1248,7 +1253,7 @@ export default function MasterData({
                         <td className="p-3.5 font-bold text-slate-900 font-sans">{dt.name}</td>
                         <td className="p-3.5 text-slate-600 font-sans">{dt.remark || '—'}</td>
                         <td className="p-3.5 text-right font-sans">
-                          <div className="flex items-center justify-end gap-2">
+                          <div className={`flex items-center justify-end gap-2 ${canEdit ? '' : 'hidden'}`}>
                             <button onClick={() => setEditModal({ entityType: 'device-type', item: { ...dt } })} className="p-1.5 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-700 transition-colors"><Pencil className="w-3.5 h-3.5" /></button>
                             <button onClick={() => handleDeleteDeviceType(dt.id, dt.name)} className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
                           </div>
@@ -1266,7 +1271,7 @@ export default function MasterData({
       {/* 8. DEVICES */}
       {activeSubTab === 'devices' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="glass-panel p-6 border border-slate-200 space-y-4">
+          <div className={`glass-panel p-6 border border-slate-200 space-y-4 ${canEdit ? '' : 'hidden'}`}>
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2 font-display">
               <Plus className="w-4 h-4 text-blue-700" /> Thêm Thiết Bị (Device)
             </h3>
@@ -1298,7 +1303,7 @@ export default function MasterData({
               </button>
             </form>
           </div>
-          <div className="lg:col-span-2 glass-panel p-6 border border-slate-200 space-y-4">
+          <div className={`${canEdit ? 'lg:col-span-2' : 'lg:col-span-3'} glass-panel p-6 border border-slate-200 space-y-4`}>
             <TableToolbar tableState={devicesTable} totalCount={localDevices.length} title="Device" />
             <div className="overflow-x-auto rounded-xl border border-slate-200">
               <table className="w-full text-left text-xs">
@@ -1352,7 +1357,7 @@ export default function MasterData({
                         <td className="p-3.5 text-slate-700 font-sans">{d.deviceTypeName || '—'}</td>
                         <td className="p-3.5 text-slate-600 font-mono">{d.serialNumber || '—'}</td>
                         <td className="p-3.5 text-right font-sans">
-                          <div className="flex items-center justify-end gap-2">
+                          <div className={`flex items-center justify-end gap-2 ${canEdit ? '' : 'hidden'}`}>
                             <button onClick={() => setEditModal({ entityType: 'device', item: { ...d } })} className="p-1.5 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-700 transition-colors"><Pencil className="w-3.5 h-3.5" /></button>
                             <button onClick={() => handleDeleteDevice(d.id, d.name)} className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
                           </div>
@@ -1370,7 +1375,7 @@ export default function MasterData({
       {/* 9. BUYERS */}
       {activeSubTab === 'buyers' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="glass-panel p-6 border border-slate-200 space-y-4">
+          <div className={`glass-panel p-6 border border-slate-200 space-y-4 ${canEdit ? '' : 'hidden'}`}>
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2 font-display">
               <Plus className="w-4 h-4 text-blue-700" /> Thêm Khách Hàng (Buyer)
             </h3>
@@ -1388,7 +1393,7 @@ export default function MasterData({
               </button>
             </form>
           </div>
-          <div className="lg:col-span-2 glass-panel p-6 border border-slate-200 space-y-4">
+          <div className={`${canEdit ? 'lg:col-span-2' : 'lg:col-span-3'} glass-panel p-6 border border-slate-200 space-y-4`}>
             <TableToolbar tableState={buyersTable} totalCount={localBuyers.length} title="Buyer" />
             <div className="overflow-x-auto rounded-xl border border-slate-200">
               <table className="w-full text-left text-xs">
@@ -1426,7 +1431,7 @@ export default function MasterData({
                         <td className="p-3.5 font-bold text-slate-900 font-sans">{b.name}</td>
                         <td className="p-3.5 text-slate-600 font-sans">{b.remark || '—'}</td>
                         <td className="p-3.5 text-right font-sans">
-                          <div className="flex items-center justify-end gap-2">
+                          <div className={`flex items-center justify-end gap-2 ${canEdit ? '' : 'hidden'}`}>
                             <button onClick={() => setEditModal({ entityType: 'buyer', item: { ...b } })} className="p-1.5 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-700 transition-colors"><Pencil className="w-3.5 h-3.5" /></button>
                             <button onClick={() => handleDeleteBuyer(b.id, b.name)} className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
                           </div>

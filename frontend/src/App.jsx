@@ -15,6 +15,9 @@ import PcMonitor from './components/PcMonitor';
 import DiskCleanup from './components/DiskCleanup';
 import PinMaintenance from './components/PinMaintenance';
 import NoAccess from './components/NoAccess';
+import AdminUsers from './components/AdminUsers';
+import AdminGroups from './components/AdminGroups';
+import AdminAudit from './components/AdminAudit';
 import { HOME_TAB, MODULES, moduleOfTab, itemOfTab, normalizeTab } from './modules';
 import { useAuth } from './auth/AuthContext';
 import { canOpenTab, canView, visibleModules } from './auth/permissions';
@@ -430,7 +433,7 @@ export default function App() {
         {/* Top Header */}
         <Header
           activeTab={activeTab}
-          sectionLabel={masterSubTab ? itemOfTab(activeTab)?.label : null}
+          sectionLabel={masterSubTab || shownTab?.startsWith('admin/') ? itemOfTab(activeTab)?.label : null}
           moduleTitle={activeModule?.title}
           onRefresh={() => {
             loadMasterData();
@@ -555,6 +558,10 @@ export default function App() {
               onRefresh={loadMasterData}
             />
           )}
+
+          {shownTab === 'admin/users' && <AdminUsers />}
+          {shownTab === 'admin/groups' && <AdminGroups />}
+          {shownTab === 'admin/audit' && <AdminAudit />}
         </main>
 
         {/* Footer */}
