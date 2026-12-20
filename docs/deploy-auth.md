@@ -49,7 +49,7 @@ Chép chuỗi in ra vào **hai** chỗ (không gửi qua chat/email, không comm
    PMAI_PMS2_SERVICE_KEY=<chuỗi vừa sinh>
    ```
 
-Khóa chỉ dùng được từ chính máy chủ (127.0.0.1) và chỉ cho lệnh GET.
+Khóa chỉ dùng được từ chính máy chủ và chỉ cho lệnh GET. PM-AI phải gọi `127.0.0.1` — gọi bằng IP mạng LAN của chính máy chủ sẽ bị từ chối.
 
 ## 3. Ghi số liệu trước triển khai
 
@@ -75,6 +75,8 @@ Triển khai (chế độ `Ports:Mode = log` có sẵn trong `appsettings.json` 
 powershell -ExecutionPolicy Bypass -File "D:\1. Project\PMSystem2\deploy-backend.ps1"
 ```
 
+Khóa ký cookie được lưu ở `C:\ProgramData\PMSystem2\keys` (mã hóa theo máy). Đừng xóa thư mục này: xóa đi là mọi người, kể cả màn hình ở line, phải đăng nhập lại.
+
 Script chỉ kiểm tra cổng 5000; kiểm tra thêm cổng 5100:
 
 ```powershell
@@ -93,6 +95,8 @@ $env:ASPNETCORE_ENVIRONMENT = "Production"
 Kết quả: `Đã tạo quản trị viên '<mã NV>' (nhóm Quản trị).` — mã thoát 0.
 
 ## 5. Triển khai frontend và PM-AI
+
+Làm **ngay sau** bước 4: từ lúc backend mới chạy, web cũ trên :3000 không gửi được các lệnh máy (restart, update, dọn ổ cứng) cho tới khi frontend mới lên.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File "D:\1. Project\PMSystem2\deploy-frontend.ps1"

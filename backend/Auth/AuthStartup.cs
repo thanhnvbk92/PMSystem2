@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
@@ -46,6 +47,16 @@ public static class AuthStartup
         b.Services.TryAddSingleton(TimeProvider.System);
         b.Services.AddSingleton(sp => new AuthStore(ds, sp.GetRequiredService<TimeProvider>()));
         b.Services.AddPms2AccessCore();
+
+        // Khóa ký cookie ở thư mục cố định, mã hóa DPAPI theo máy: khởi động lại hay chép lại thư mục publish
+        // không đăng xuất mọi người (tài khoản màn hình giữ đăng nhập 365 ngày).
+        var keysPath = auth["KeysPath"];
+        if (string.IsNullOrWhiteSpace(keysPath))
+            keysPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "PMSystem2", "keys");
+        var dp = b.Services.AddDataProtection()
+            .SetApplicationName("PMSystem2")
+            .PersistKeysToFileSystem(new DirectoryInfo(keysPath));
+        if (OperatingSystem.IsWindows()) dp.ProtectKeysWithDpapi(protectToLocalMachine: true);
 
         var origins = auth.GetSection("AllowedOrigins").Get<string[]>() ?? [];
         b.Services.AddCors(o => o.AddPolicy(CorsPolicy, policy => policy

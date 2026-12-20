@@ -1,5 +1,7 @@
 using System.Net;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
@@ -19,6 +21,35 @@ public static class StartupChecks
         c.True(enforce.SequenceEqual([("10.224.189.245", 5000), ("127.0.0.1", 5000), ("0.0.0.0", 5100)]), "ports_enforce_mode");
         var custom = AuthStartup.PortBindings(new PortOptions { Mode = "log", MachinePort = 5900, WebPort = 5910 });
         c.True(custom.SequenceEqual([("0.0.0.0", 5900), ("0.0.0.0", 5910)]), "ports_from_config");
+
+        await c.Run("cookie_keys_survive_restart", async () =>
+        {
+            // Khóa ký cookie phải nằm ở thư mục cố định: khởi động lại / chép lại publish không được
+            // đăng xuất mọi người (tài khoản màn hình giữ đăng nhập 365 ngày).
+            await TestDb.FreshAsync();
+            var dir = Path.Combine(Path.GetTempPath(), "pms2-keys-" + Guid.NewGuid().ToString("N"));
+            IDataProtector Protector()
+            {
+                var b = WebApplication.CreateBuilder();
+                b.WebHost.UseTestServer();
+                b.Logging.ClearProviders();
+                b.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Auth:KeysPath"] = dir });
+                b.AddPms2Auth(TestDb.ConnectionString);
+                return b.Build().Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("cookie-test");
+            }
+            try
+            {
+                var token = Protector().Protect("hello");
+                c.True(Directory.Exists(dir) && Directory.GetFiles(dir, "*.xml").Length > 0, "cookie_keys_written_to_KeysPath");
+                string? back = null;
+                try { back = Protector().Unprotect(token); } catch { }
+                c.Equal("hello", back, "cookie_from_first_run_readable_after_restart");
+            }
+            finally
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+        });
 
         await c.Run("cors_origins_from_config", async () =>
         {

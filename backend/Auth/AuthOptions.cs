@@ -20,4 +20,6 @@ public sealed class AuthOptions
     /// <summary>Khóa dịch vụ (PM-AI). Chỉ đặt trong appsettings.Local.json. Trống = tắt.</summary>
     public string? ServiceKey { get; set; }
     public string[] ServiceViewPermissions { get; set; } = [];
+    /// <summary>Thư mục khóa ký cookie (cố định qua các lần khởi động / triển khai). Trống = %ProgramData%\PMSystem2\keys.</summary>
+    public string? KeysPath { get; set; }
 }
