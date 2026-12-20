@@ -1,5 +1,9 @@
 # PM-AI: gửi ảnh cho trợ lý + đổi mô hình sang gemma4:latest
 
+> **Cập nhật 2026-12-21:** gemma4:latest không nhìn được ảnh trên Ollama Windows (ollama/ollama#16597).
+> Sau khi so 8 mô hình (PM-AI `docs/vision-models-2026-12-21.md`), anh chọn **`qwen3-vl:4b-instruct`**. Mọi chỗ
+> ghi `gemma4:latest` bên dưới đọc là `qwen3-vl:4b-instruct`; phương án C (một mô hình cho mọi nơi) giữ nguyên.
+
 Ngày: 2026-12-20. Liên quan: `2026-12-20-pmai-module-design.md` (module PM-AI trên :3000).
 
 ## Mục đích
