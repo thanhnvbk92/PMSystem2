@@ -8,6 +8,7 @@ var groups = new (string Name, Func<Check, Task> Run)[]
     ("schema", SchemaChecks.RunAsync),
     ("permissions", PermissionChecks.RunAsync),
     ("store", StoreChecks.RunAsync),
+    ("access", AccessChecks.RunAsync),
 };
 
 var wanted = args.Length == 0 ? groups.Select(g => g.Name).ToHashSet() : args.ToHashSet();
