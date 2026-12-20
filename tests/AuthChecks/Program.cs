@@ -9,6 +9,7 @@ var groups = new (string Name, Func<Check, Task> Run)[]
     ("permissions", PermissionChecks.RunAsync),
     ("store", StoreChecks.RunAsync),
     ("access", AccessChecks.RunAsync),
+    ("api", ApiChecks.RunAsync),
 };
 
 var wanted = args.Length == 0 ? groups.Select(g => g.Name).ToHashSet() : args.ToHashSet();

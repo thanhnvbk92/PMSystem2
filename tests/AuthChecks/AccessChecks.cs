@@ -1,5 +1,6 @@
 using System.Net;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using PMSystem2.Api.Auth;
@@ -121,7 +122,7 @@ public static class AccessChecks
             var g = await f.GroupAsync("Xem CPK", ("cpk", PermLevel.View));
             var u = await f.ActiveAsync("u1", g);
             var temp = await f.Store.ResetPasswordAsync(f.Admin, u.Id);
-            await using var app = await TestApp.CreateAsync(f);
+            await using var app = await TestApp.CreateAsync(f, map: a => a.MapPost("/api/auth/change-password", () => "cp"));
             c.Equal(HttpStatusCode.OK, await app.LoginAsync("u1", temp), "login with temp");
             var r = await app.GetAsync("/v");
             c.True(r.StatusCode == HttpStatusCode.Forbidden && await TestApp.CodeOf(r) == "must_change_password",

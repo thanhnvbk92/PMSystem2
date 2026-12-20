@@ -187,6 +187,14 @@ public sealed class AuthStore(NpgsqlDataSource ds, TimeProvider clock)
         return await ReadUserAsync(conn, null, id);
     }
 
+    /// <summary>Loại tài khoản (person/screen) theo tên đăng nhập; null nếu không có.</summary>
+    public async Task<string?> FindKindAsync(string username)
+    {
+        await using var conn = await ds.OpenConnectionAsync();
+        return await ScalarAsync<string>(conn, null, "SELECT kind FROM auth.users WHERE lower(username) = lower(@u)",
+            ("u", (username ?? "").Trim()));
+    }
+
     public async Task<IReadOnlyList<AuthUser>> ListUsersAsync(string? status)
     {
         await using var conn = await ds.OpenConnectionAsync();

@@ -62,7 +62,6 @@ public sealed class TestApp : IAsyncDisposable
             await CookieSetup.SignInAsync(ctx, r.User!, clock.GetUtcNow());
             return Results.Ok();
         }).WithMetadata(new PublicApiAttribute());
-        app.MapPost("/api/auth/change-password", () => "cp");
         map?.Invoke(app);
 
         await app.StartAsync();
