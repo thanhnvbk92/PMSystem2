@@ -1,6 +1,28 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createIdGuard, createNdjsonParser, groupConversations, isMissingConversation, shouldShowBubble, tidyPartialMarkdown } from './chatUtils.js';
+import { createIdGuard, createNdjsonParser, fitSize, groupConversations, isMissingConversation, MAX_IMAGES, pickImages, shouldShowBubble, tidyPartialMarkdown } from './chatUtils.js';
+
+test('fit_size_keeps_ratio_and_small_images', () => {
+  assert.deepEqual(fitSize(4000, 3000), { width: 1600, height: 1200 });
+  assert.deepEqual(fitSize(1080, 2400), { width: 720, height: 1600 });
+  assert.deepEqual(fitSize(800, 600), { width: 800, height: 600 });
+  assert.deepEqual(fitSize(3000, 1000, 1000), { width: 1000, height: 333 });
+});
+
+test('pick_images_limits_and_errors', () => {
+  const img = (name, size = 1000, type = 'image/png') => ({ name, size, type });
+  assert.equal(MAX_IMAGES, 3);
+  let r = pickImages(0, [img('a'), img('b')]);
+  assert.equal(r.accepted.length, 2); assert.equal(r.error, null);
+  r = pickImages(2, [img('a'), img('b')]);
+  assert.deepEqual(r.accepted.map(f => f.name), ['a']); assert.equal(r.error, 'Tối đa 3 ảnh mỗi câu');
+  r = pickImages(0, [img('a'), { name: 'x.pdf', size: 10, type: 'application/pdf' }]);
+  assert.deepEqual(r.accepted.map(f => f.name), ['a']); assert.equal(r.error, 'Chỉ gửi được ảnh');
+  r = pickImages(0, [img('big', 21 * 1024 * 1024)]);
+  assert.equal(r.accepted.length, 0); assert.equal(r.error, 'Ảnh quá lớn (tối đa 20MB)');
+  r = pickImages(3, [img('a')]);
+  assert.equal(r.accepted.length, 0); assert.equal(r.error, 'Tối đa 3 ảnh mỗi câu');
+});
 
 test('missing_conversation_detected_from_axios_and_stream_errors', () => {
   assert.equal(isMissingConversation({ response: { status: 404, data: { code: 'not_found' } } }), true);

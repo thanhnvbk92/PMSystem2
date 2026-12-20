@@ -54,6 +54,31 @@ export const createNdjsonParser = (onEvent) => {
 export const shouldShowBubble = (me, tab) =>
   Boolean(me) && me.kind !== 'screen' && canView(me, 'pmai/chat') && tab !== 'pmai/chat';
 
+/** Ảnh gửi kèm câu hỏi: tối đa 3 ảnh, tệp gốc ≤ 20MB, thu nhỏ cạnh dài ≤ 1600px trước khi gửi. */
+export const MAX_IMAGES = 3;
+export const MAX_SOURCE_BYTES = 20 * 1024 * 1024;
+export const MAX_SIDE = 1600;
+
+/** Kích thước sau thu nhỏ (giữ tỉ lệ; ảnh nhỏ giữ nguyên). */
+export const fitSize = (width, height, max = MAX_SIDE) => {
+  const k = Math.min(1, max / Math.max(width, height));
+  return { width: Math.round(width * k), height: Math.round(height * k) };
+};
+
+/** Lọc tệp người dùng chọn/dán: chỉ ảnh, ≤ 20MB, không vượt số chỗ còn lại. error = lỗi đầu tiên gặp. */
+export const pickImages = (existingCount, files) => {
+  const accepted = [];
+  let error = null;
+  const fail = (msg) => { if (!error) error = msg; };
+  for (const f of files) {
+    if (!f?.type?.startsWith('image/')) fail('Chỉ gửi được ảnh');
+    else if (f.size > MAX_SOURCE_BYTES) fail('Ảnh quá lớn (tối đa 20MB)');
+    else if (existingCount + accepted.length >= MAX_IMAGES) fail(`Tối đa ${MAX_IMAGES} ảnh mỗi câu`);
+    else accepted.push(f);
+  }
+  return { accepted, error };
+};
+
 /** Cuộc trò chuyện không còn (đã xóa ở trang khác): lỗi 404 `not_found` từ axios hoặc từ streamReply. */
 export const isMissingConversation = (err) =>
   (err?.response?.data?.code ?? err?.code) === 'not_found';
