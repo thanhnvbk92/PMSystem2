@@ -182,6 +182,34 @@ public static class StoreChecks
             c.Equal(f.ViewGroupId, (await f.Store.GetUserAsync(f.Admin.Id))!.GroupId, "admin_can_leave_when_another_admin_exists");
         });
 
+        await c.Run("account_manager_cannot_touch_admins", async () =>
+        {
+            // Người có accounts.manage nhưng không ở nhóm Quản trị không được tự nâng quyền hay chiếm tài khoản admin.
+            var f = await StoreFixture.CreateAsync();
+            var mgrGroup = await f.GroupAsync("Trưởng ca", (Permissions.AccountsManage, PermLevel.Edit));
+            var mgrUser = await f.ActiveAsync("lead", mgrGroup);
+            var mgr = new Actor(mgrUser.Id, mgrUser.Username);
+            var pending = await f.RegisterAsync("newbie");
+
+            await Code(c, () => f.Store.SetGroupAsync(mgr, mgr.Id, f.AdminGroupId), "cannot_move_self_into_admin", "admin_only");
+            await Code(c, () => f.Store.ApproveAsync(mgr, pending.Id, f.AdminGroupId), "cannot_approve_into_admin", "admin_only");
+            await Code(c, () => f.Store.ResetPasswordAsync(mgr, f.Admin.Id), "cannot_reset_admin_password", "admin_only");
+            await Code(c, () => f.Store.LockAsync(mgr, f.Admin.Id), "cannot_lock_admin", "admin_only");
+            await Code(c, () => f.Store.RevokeSessionsAsync(mgr, f.Admin.Id), "cannot_revoke_admin", "admin_only");
+            await Code(c, () => f.Store.SetGroupAsync(mgr, f.Admin.Id, f.ViewGroupId), "cannot_demote_admin", "admin_only");
+            await Code(c, () => f.Store.CreateScreenAsync(mgr, "scr2", "Màn hình", f.AdminGroupId, StoreFixture.Pw),
+                "cannot_create_screen_in_admin_group", "admin_only");
+
+            // Việc thường vẫn làm được.
+            await f.Store.ApproveAsync(mgr, pending.Id, f.ViewGroupId);
+            c.Equal("active", (await f.Store.GetUserAsync(pending.Id))!.Status, "manager_can_approve_normal");
+            await f.Store.ResetPasswordAsync(mgr, pending.Id);
+            // Admin thật vẫn làm được với admin.
+            var admin2 = await f.ActiveAsync("admin2", f.AdminGroupId);
+            await f.Store.ResetPasswordAsync(f.Admin, admin2.Id);
+            c.True(true, "admin_can_reset_admin");
+        });
+
         await c.Run("groups", async () =>
         {
             var f = await StoreFixture.CreateAsync();

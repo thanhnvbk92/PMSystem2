@@ -108,7 +108,7 @@ public class AuthController(AuthStore store, PermissionCache cache, LoginRateLim
     private ObjectResult Error(int status, string code, string message) => StatusCode(status, new { code, message });
 }
 
-/// <summary>AuthRuleException → {code, message} với 404 / 409 / 400.</summary>
+/// <summary>AuthRuleException → {code, message} với 404 / 403 (admin_only) / 409 / 400.</summary>
 public sealed class AuthRuleExceptionFilterAttribute : ExceptionFilterAttribute
 {
     private static readonly HashSet<string> Conflicts =
@@ -117,7 +117,7 @@ public sealed class AuthRuleExceptionFilterAttribute : ExceptionFilterAttribute
     public override void OnException(ExceptionContext ctx)
     {
         if (ctx.Exception is not AuthRuleException e) return;
-        var status = e.Code == "not_found" ? 404 : Conflicts.Contains(e.Code) ? 409 : 400;
+        var status = e.Code == "not_found" ? 404 : e.Code == "admin_only" ? 403 : Conflicts.Contains(e.Code) ? 409 : 400;
         ctx.Result = new ObjectResult(new { code = e.Code, message = e.Message }) { StatusCode = status };
         ctx.ExceptionHandled = true;
     }

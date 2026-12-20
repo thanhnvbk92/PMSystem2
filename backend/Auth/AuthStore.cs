@@ -229,6 +229,7 @@ public sealed class AuthStore(NpgsqlDataSource ds, TimeProvider clock)
     {
         await using var conn = await ds.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
+        await GuardAdminTargetAsync(conn, tx, actor, groupId: groupId);
         var u = await LockUserAsync(conn, tx, userId);
         if (u.Status is not ("pending" or "rejected")) throw BadState();
         var groupName = await GroupNameAsync(conn, tx, groupId);
@@ -258,6 +259,7 @@ public sealed class AuthStore(NpgsqlDataSource ds, TimeProvider clock)
     {
         await using var conn = await ds.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
+        await GuardAdminTargetAsync(conn, tx, actor, userId: userId);
         await GuardLastAdminAsync(conn, tx, userId);
         var u = await LockUserAsync(conn, tx, userId);
         if (u.Status is not ("active" or "pending")) throw BadState();
@@ -271,6 +273,7 @@ public sealed class AuthStore(NpgsqlDataSource ds, TimeProvider clock)
     {
         await using var conn = await ds.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
+        await GuardAdminTargetAsync(conn, tx, actor, userId: userId);
         var u = await LockUserAsync(conn, tx, userId);
         if (u.Status != "locked") throw BadState();
         var newStatus = u.GroupId == null ? "pending" : "active";
@@ -287,6 +290,7 @@ public sealed class AuthStore(NpgsqlDataSource ds, TimeProvider clock)
         await using var tx = await conn.BeginTransactionAsync();
         var groupIsAdmin = await ScalarAsync<bool?>(conn, tx, "SELECT is_admin FROM auth.groups WHERE id = @g", ("g", groupId))
             ?? throw NotFound();
+        await GuardAdminTargetAsync(conn, tx, actor, userId: userId, groupId: groupId);
         if (!groupIsAdmin) await GuardLastAdminAsync(conn, tx, userId);
         var u = await LockUserAsync(conn, tx, userId);
         if (u.Status == "pending" || u.Status == "rejected") throw BadState();
@@ -303,6 +307,7 @@ public sealed class AuthStore(NpgsqlDataSource ds, TimeProvider clock)
         var temp = RandomNumberGenerator.GetString(TempAlphabet, 10);
         await using var conn = await ds.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
+        await GuardAdminTargetAsync(conn, tx, actor, userId: userId);
         var u = await LockUserAsync(conn, tx, userId);
         await ExecAsync(conn, tx, """
             UPDATE auth.users SET password_hash = @h, must_change_password = TRUE, security_stamp = @s,
@@ -318,6 +323,7 @@ public sealed class AuthStore(NpgsqlDataSource ds, TimeProvider clock)
     {
         await using var conn = await ds.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
+        await GuardAdminTargetAsync(conn, tx, actor, userId: userId);
         var u = await LockUserAsync(conn, tx, userId);
         await ExecAsync(conn, tx, "UPDATE auth.users SET security_stamp = @s WHERE id = @id", ("s", NewStamp()), ("id", userId));
         await AuditAsync(conn, tx, actor, "revoke_sessions", "user:" + u.Username, null);
@@ -331,6 +337,7 @@ public sealed class AuthStore(NpgsqlDataSource ds, TimeProvider clock)
         CheckPassword(password);
         await using var conn = await ds.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
+        await GuardAdminTargetAsync(conn, tx, actor, groupId: groupId);
         var groupName = await GroupNameAsync(conn, tx, groupId);
         long id;
         try
@@ -492,6 +499,28 @@ public sealed class AuthStore(NpgsqlDataSource ds, TimeProvider clock)
     /// Khóa các dòng admin đang active (tài khoản người) rồi từ chối nếu <paramref name="userId"/> là admin
     /// active cuối cùng. Gọi trước khi khóa dòng mục tiêu để thứ tự khóa luôn giống nhau.
     /// </summary>
+    private static async Task GuardAdminTargetAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Actor actor,
+        long? userId = null, int? groupId = null)
+    {
+        // Quyền accounts.manage không phải quyền admin: chỉ admin (tài khoản người, đang hoạt động, nhóm Quản trị)
+        // mới được đụng tới tài khoản trong nhóm Quản trị hoặc đưa ai đó vào nhóm Quản trị.
+        var touchesAdmin = false;
+        if (userId != null)
+            touchesAdmin |= await ScalarAsync<bool?>(conn, tx, """
+                SELECT g.is_admin FROM auth.users u JOIN auth.groups g ON g.id = u.group_id WHERE u.id = @u
+                """, ("u", userId.Value)) ?? false;
+        if (groupId != null)
+            touchesAdmin |= await ScalarAsync<bool?>(conn, tx, "SELECT is_admin FROM auth.groups WHERE id = @g",
+                ("g", groupId.Value)) ?? false;
+        if (!touchesAdmin) return;
+        var actorIsAdmin = await ScalarAsync<bool?>(conn, tx, """
+            SELECT g.is_admin FROM auth.users u JOIN auth.groups g ON g.id = u.group_id
+            WHERE u.id = @a AND u.kind = 'person' AND u.status = 'active'
+            """, ("a", actor.Id)) ?? false;
+        if (!actorIsAdmin)
+            throw new AuthRuleException("admin_only", "Chỉ quản trị viên mới được thao tác với tài khoản hoặc nhóm Quản trị");
+    }
+
     private static async Task GuardLastAdminAsync(NpgsqlConnection conn, NpgsqlTransaction tx, long userId)
     {
         var ids = new List<long>();
