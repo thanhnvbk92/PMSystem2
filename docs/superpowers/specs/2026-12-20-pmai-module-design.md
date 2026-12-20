@@ -94,7 +94,8 @@ Trang `/zalo*` HTML cũ trên :8082 bỏ; các trang còn lại của :8082 (Ghi
 - `components/pmai/ZaloSettings.jsx`: trạng thái liên kết, ô nhập mã, bật/tắt cảnh báo, gỡ; admin thấy bảng mọi liên kết + nút gỡ.
 - Hàm thuần có test node: nhóm cuộc theo ngày, tách dòng NDJSON (mảnh bị cắt giữa dòng), kiểm quyền hiện bong bóng.
 
-**Chưa chốt — chờ anh:** bot Zalo hiện trả lời mọi chat đã liên kết mà không kiểm lại quyền. Khi một người bị khóa tài khoản hoặc mất quyền `pmai/zalo`, liên kết Zalo của họ xử lý thế nào (xem câu hỏi gửi anh).
+**Zalo khi mất quyền (anh chốt: cách 2):** bot không tự kiểm lại quyền. Khi có người nghỉ / bị khóa, admin gỡ tay ở trang Cài đặt Zalo (bảng mọi liên kết + nút gỡ). Không thêm API nào vào PMSystem2 cho việc này.
+Người có quyền xem `pmai/zalo` liên kết được và hỏi trợ lý qua Zalo; không cần thêm quyền `pmai/chat` *(tôi quyết)*.
 
 ## 5. Ràng buộc
 
